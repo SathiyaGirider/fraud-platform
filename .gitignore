@@ -10,6 +10,12 @@ __pycache__/
 
 # Environment variables / secrets
 .env
+.env.*
+!.env.example
+credentials.yaml
+credentials.json
+auth_config.yaml
+auth_config.json
 
 # Data folders
 data/raw/
@@ -35,6 +41,7 @@ outputs/
 # Mac / Windows junk
 .DS_Store
 Thumbs.db
+powershell.bat
 
 # Logs
 *.log
