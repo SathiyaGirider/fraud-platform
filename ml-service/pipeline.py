@@ -213,6 +213,7 @@ def predict_and_explain(
         fraud_prob=fraud_prob,
         shap_values_row=shap_values_row,
         feature_names=feat_cols,
+        feature_values=X.iloc[0].tolist(),
     )
 
     # 4. SAR narrative (conditionally)

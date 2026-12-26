@@ -120,9 +120,9 @@ Compliance references — to FATF Recommendations 10, 15, and 20, and to UK POCA
   "fraud_score": 0.91,
   "risk_tier": "HIGH RISK",
   "top_risk_factors": [
-    "Transaction amount significantly exceeds this card's historical average",
-    "Purchaser and recipient email domains do not match",
-    "Transaction occurred outside typical hours for this card"
+    "The amount is 4.2 times the average on record for this card (or a typical amount if the card is new).",
+    "The purchaser and recipient email domains differ, or only one was provided.",
+    "No past transactions are on record for this card and address."
   ],
   "investigation_brief": "TODO: replace with a real generated narrative from the deployed service.",
   "model_version": "rf_v1"

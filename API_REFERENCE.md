@@ -210,7 +210,7 @@ Interactive OpenAPI documentation is available by default at `/docs` (Swagger UI
           "abs_impact": 0.23145
         }
       ],
-      "narrative": "Transaction amount significantly exceeds this card's historical average. This deviation from established spending patterns may warrant further analyst review.",
+      "narrative": "The amount is 4.2 times the average on record for this card (or a typical amount if the card is new).",
       "fatf_ref": "Aligns with transaction monitoring expectations supporting FATF Recommendation 20 transaction-monitoring considerations. Significant deviation from established customer transaction patterns is a core typology indicator in FATF guidance.",
       "uk_ref": "Relevant to ongoing monitoring and analyst-review considerations under POCA 2002 and MLR 2017 Regulation 28, and FCA SYSC 6.3."
     }
@@ -251,7 +251,7 @@ Interactive OpenAPI documentation is available by default at `/docs` (Swagger UI
 ##### `RiskGroup` Object (`POST /predict`)
 | Field | Type | Description |
 |---|---|---|
-| `category` | `string` | Feature group name (e.g., `"Transaction Amount Anomaly"`, `"Behavioral Timing"`, `"Identity Association"`) |
+| `category` | `string` | Feature group name (e.g., `"Transaction Amount Anomaly"`, `"Behavioral Timing"`, `"Identity Association"`, `"Transaction History"`) |
 | `features` | `array[object]` | Individual feature attributions belonging to this category: <br>&bull; `feature` (`string`): Feature column name<br>&bull; `shap_value` (`float`): Raw positive SHAP impact score<br>&bull; `abs_impact` (`float`): Absolute magnitude of SHAP contribution |
 | `narrative` | `string` | Domain-specific, human-readable description of this risk signal |
 | `fatf_ref` | `string` | Compliance mapping to FATF Recommendations (e.g., FATF Recommendation 20) |
@@ -410,7 +410,7 @@ Interactive OpenAPI documentation is available by default at `/docs` (Swagger UI
           "category": "Transaction Amount Anomaly",
           "shap_value": 0.23145,
           "direction": "increases fraud risk",
-          "narrative": "Transaction amount significantly exceeds this card's historical average...",
+          "narrative": "The amount is 4.2 times the average on record for this card (or a typical amount if the card is new).",
           "fatf_ref": "Aligns with transaction monitoring expectations...",
           "uk_ref": "Relevant to ongoing monitoring and analyst-review considerations...",
           "abs_impact": 0.23145
