@@ -18,7 +18,7 @@ from feature_engineering import (
     apply_uid_features,       # inference-only: takes df + uid_stats dict
     apply_product_features,   # inference-only: takes df + prod_cols list
 )
-from shap_narratives import build_shap_dict
+from shap_narratives import build_shap_dict, combine_facts
 from sar_drafter import draft_sar_narrative
 
 
@@ -43,6 +43,7 @@ cat_id_freq_maps = joblib.load('../models/cat_id_freq_maps.pkl')
 amount_card_stats = joblib.load('../models/amount_card_stats.pkl')
 email_freq_stats = joblib.load('../models/email_freq_stats.pkl')
 card_freq_stats = joblib.load('../models/card_freq_stats.pkl')
+value_ranges = joblib.load('../models/value_ranges.pkl')  # only for the explanation text
 # keep df_train for the SHAP background sample only — that use is fine as-is
 _bg_sample = (
     df_train.sample(100, random_state=42)[feat_cols]
@@ -155,7 +156,7 @@ def group_top_features(top_features: list) -> list:
                 {'feature': f['feature'], 'shap_value': f['shap_value'], 'abs_impact': f['abs_impact']}
                 for f in features
             ],
-            'narrative': rep['narrative'],
+            'narrative': ' '.join(combine_facts(features)),
             'fatf_ref': rep['fatf_ref'],
             'uk_ref': rep['uk_ref'],
         })
@@ -212,6 +213,7 @@ def predict_and_explain(
         feature_names=feat_cols,
         threshold=float(threshold),
         feature_values=X.iloc[0].tolist(),
+        value_ranges=value_ranges,
     )
 
     # 4. SAR narrative (conditionally)

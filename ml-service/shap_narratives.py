@@ -2,7 +2,9 @@
 # Day 16 final — covers full feat_cols list exactly as used in the pipeline
 
 from __future__ import annotations
+import bisect
 import math
+import re
 from typing import Dict, List, Optional
 
 
@@ -617,8 +619,16 @@ def _share(v: float) -> str:
     return 'less than 0.1%' if v < 0.001 else f'{v:.1%}'
 
 
-def _ratio_text(r: float) -> str:
-    base = "the average on record for this card (or a typical amount if the card is new)"
+def _card_known(row: Dict[str, float]) -> bool:
+    """The two ratio features divide by the same average for a known card, but fall
+    back to different overall figures for a new one, so they differ only then."""
+    a, b = row.get('amount_to_card_mean'), row.get('amt_to_card1_mean')
+    return a is None or b is None or math.isclose(a, b, rel_tol=1e-4)
+
+
+def _ratio_text(r: float, known: bool) -> str:
+    base = ("this card's average past amount" if known else
+            "a typical amount for all cards (this card has no past transactions on record)")
     if r >= 1.05:
         return f"The amount is {r:.1f} times {base}."
     if r <= 0.95:
@@ -633,7 +643,62 @@ def _freq_text(what: str, v: float) -> str:
     return f"{what} appears in {_share(v)} of past transactions that record it."
 
 
-def _value_text(feat: str, row: Dict[str, float]) -> Optional[str]:
+def _compare(v: float, quantiles, scope: str) -> str:
+    """Where v sits among past values. quantiles: evenly spaced, from value_ranges.pkl."""
+    last = len(quantiles) - 1
+    below = bisect.bisect_left(quantiles, v) / last          # share strictly lower
+    above = 1 - (bisect.bisect_right(quantiles, v) - 1) / last  # share strictly higher
+    below, above = min(max(below, 0), 1), min(max(above, 0), 1)
+    side, share = ('higher', below) if below >= above else ('lower', above)
+    if share < 0.6:
+        return "a typical value"
+    # Floor, so the text never overstates; 99% is the most it will claim
+    return f"{side} than {min(int(share * 100), 99)}% of past transactions{scope}"
+
+
+# What the data provider does say about each masked group
+_MASKED_KIND = {
+    'C': 'a count linked to this payment card',
+    'D': 'a time gap linked to this card or account',
+    'dist': 'a distance measure',
+    'id_': 'an identity or device measure',
+}
+_GROUP_INTRO = {
+    'C': 'Counts linked to this payment card',
+    'D': 'Time gaps linked to this card or account',
+    'dist': 'Distance measures',
+    'id_': 'Identity or device measures',
+}
+_ID_FREQ_NAMES = {'id_30_freq': "The operating system", 'id_31_freq': "The browser",
+                  'id_33_freq': "The screen size"}
+
+
+def _masked_text(feat: str, v: float, ranges: Optional[dict]) -> Optional[str]:
+    """Value of a masked column: what is known about it, without guessing its meaning."""
+    if re.fullmatch(r'M\d', feat):
+        if feat == 'M4':
+            return None  # never encoded (always -1), so its value says nothing
+        result = {1: 'returned true', 0: 'returned false'}.get(v, 'was not recorded')
+        return f"{feat}, a match check on this transaction, {result}."
+    if feat in ('addr1', 'addr2'):
+        what = 'region' if feat == 'addr1' else 'country'
+        return (f"The billing {what} was not recorded." if v == -999 else
+                f"The billing {what} code is {v:.0f}.")
+    if feat.startswith('id_') and feat.endswith('_freq'):
+        return _freq_text(_ID_FREQ_NAMES.get(feat, f"The value of {feat[:5]}, an identity or device attribute,"), v)
+    kind = _MASKED_KIND.get(re.match(r'id_|dist|[A-Z]|', feat).group())
+    if kind is None:
+        return None
+    if v == -999:
+        return f"{feat}, {kind}, was not recorded."
+    if not ranges or feat not in ranges:
+        return None
+    scope = '' if feat[0] == 'C' else ' that record it'
+    value = f"{v:,.2f}".rstrip('0').rstrip('.')
+    return f"{feat}, {kind}, is {value}, {_compare(v, ranges[feat], scope)}."
+
+
+def _value_text(feat: str, row: Dict[str, float], ranges: Optional[dict] = None) -> Optional[str]:
     """Sentence stating the feature's value, or None to keep the neutral map text."""
     v = float(row[feat])
     no_history = row.get('uid_count') == 0
@@ -645,12 +710,13 @@ def _value_text(feat: str, row: Dict[str, float]) -> Optional[str]:
         return (f"The transaction falls on day {v:.0f} (0 to 6) of the data's weekly cycle; "
                 "the actual weekday is unknown.")
     if feat in ('amount_to_card_mean', 'amt_to_card1_mean'):
-        return _ratio_text(v)
+        return _ratio_text(v, _card_known(row))
     if feat == 'log_amount':
         return f"The transaction amount is {math.expm1(v):,.2f}."
     if feat == 'card1_amt_mean':
-        return (f"The average past amount for this card is {v:,.2f} "
-                "(the overall average is used if the card is new).")
+        if not _card_known(row):
+            return "This card has no past transactions on record."
+        return f"The average past amount for this card is {v:,.2f}."
     if feat == 'uid_count':
         if v == 0:
             return "No past transactions are on record for this card and address."
@@ -694,7 +760,28 @@ def _value_text(feat: str, row: Dict[str, float]) -> Optional[str]:
         return _freq_text("A masked attribute of this card", v)
     if feat.startswith('prod_'):
         return f"The transaction is {'' if v else 'not '}in product category {feat[5:]}."
-    return None
+    return _masked_text(feat, v, ranges)
+
+
+def combine_facts(features: List[Dict]) -> List[str]:
+    """
+    Sentences for a ranked feature list, without repetition: masked values of one kind
+    share a sentence ("Counts linked to this payment card: C1 is 16, higher than 95% of past
+    transactions; C6 is 8, higher than 93%.").
+    """
+    groups: Dict[str, List[str]] = {}
+    for f in features:
+        m = re.match(r"((C|D|dist|id_)\d+), .*?, is ([-\d,.]+), (?:a (typical) value|((?:higher|lower) than \d+%)(.*)\.$)",
+                     f['narrative'])
+        if m:
+            code, kind, value, typical, share, scope = m.groups()
+            items = groups.setdefault(kind, [])
+            # Say what the percentage is of once per sentence
+            scope = '' if typical or any('%' in i for i in items) else scope
+            items.append(f"{code} is {value}, {'a typical value' if typical else share + scope}")
+        else:
+            groups.setdefault(f['narrative'], [])
+    return [f"{_GROUP_INTRO[k]}: {'; '.join(items)}." if items else k for k, items in groups.items()]
 
 
 # ---------------------------------------------------------------------------
@@ -764,6 +851,7 @@ def get_shap_narratives(
     feature_names: list,
     top_n: int = 5,
     feature_values: Optional[list] = None,
+    value_ranges: Optional[dict] = None,
 ) -> List[Dict]:
     """
     Extract top SHAP contributors and translate to compliance-annotated narratives.
@@ -782,7 +870,7 @@ def get_shap_narratives(
             'category':   mapping['category'],
             'shap_value': round(val, 5),
             'direction':  'increases fraud risk' if val > 0 else 'reduces fraud risk',
-            'narrative':  (_value_text(feat, row) if row else None) or mapping['text'],
+            'narrative':  (_value_text(feat, row, value_ranges) if row else None) or mapping['text'],
             'fatf_ref':   mapping['fatf_ref'],
             'uk_ref':     mapping['uk_ref'],
             'abs_impact': abs(val),
@@ -803,6 +891,7 @@ def build_shap_dict(
     feature_names: list,
     threshold: float = 0.17,
     feature_values: Optional[list] = None,
+    value_ranges: Optional[dict] = None,
 ) -> dict:
     """
     Authoritative SHAP explanation artefact for one transaction.
@@ -819,16 +908,19 @@ def build_shap_dict(
                           boundary stays consistent with the binary fraud decision.
         feature_values  : the model's input row, same order as feature_names. Lets the
                           text state real values; without it the text stays neutral.
+        value_ranges    : value_ranges.pkl, to compare masked values with past transactions
 
     Keys returned:
         transaction_id : str
         fraud_score    : float
         risk_tier      : dict  (tier, action, color_code)
         risk_themes    : list[str]  unique positive-SHAP categories in rank order
+        amount         : float or None  transaction amount
         top_features   : list[dict] → see get_shap_narratives()
     """
     top_features = get_shap_narratives(shap_values_row, feature_names, top_n=5,
-                                       feature_values=feature_values)
+                                       feature_values=feature_values,
+                                       value_ranges=value_ranges)
     risk_themes  = list(dict.fromkeys(
         f['category'] for f in top_features if f['shap_value'] > 0
     ))
@@ -838,6 +930,8 @@ def build_shap_dict(
         'fraud_score':    round(float(fraud_prob), 4),
         'risk_tier':      get_fraud_risk_tier(fraud_prob, threshold=threshold),
         'risk_themes':    risk_themes,
+        'amount':         (math.expm1(dict(zip(feature_names, feature_values))['log_amount'])
+                           if feature_values is not None else None),
         'top_features':   top_features,
     }
 

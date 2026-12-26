@@ -181,7 +181,7 @@ Interactive OpenAPI documentation is available by default at `/docs` (Swagger UI
 ##### Pipeline Control Flags
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `generate_narrative` | `boolean` | `true` | When `true`, calls Groq LLaMA (`openai/gpt-oss-120b`) to draft an investigation narrative. When `false`, skips LLM generation (resulting in `narrative: null`) for lower latency. If Groq does not answer, the request takes about 30 seconds at most and uses the rule-based brief. |
+| `generate_narrative` | `boolean` | `true` | When `true`, calls Groq (`openai/gpt-oss-120b`) to draft an investigation narrative. When `false`, skips LLM generation (resulting in `narrative: null`) for lower latency. If Groq does not answer, the request takes about 30 seconds at most and uses the rule-based brief. |
 
 ---
 
@@ -211,16 +211,16 @@ Interactive OpenAPI documentation is available by default at `/docs` (Swagger UI
           "abs_impact": 0.23145
         }
       ],
-      "narrative": "The amount is 4.2 times the average on record for this card (or a typical amount if the card is new).",
+      "narrative": "The amount is 4.2 times this card's average past amount.",
       "fatf_ref": "Context: scrutinising transactions against what is known about the customer is part of customer due diligence under FATF Recommendation 10.",
       "uk_ref": "Relevant to ongoing monitoring and analyst-review considerations under POCA 2002 and MLR 2017 Regulation 28, and FCA SYSC 6.3."
     }
   ],
   "narrative": {
-    "investigation_brief": "This transaction exhibits a high risk profile characterized by a significant deviation in transaction amount compared to the historical card average. Enhanced analyst investigation is recommended before proceeding.",
+    "investigation_brief": "This transaction of 1,250.50 is classified as HIGH RISK with a fraud score of 0.8542. The amount is 4.2 times this card's average past amount. Recommended action: ESCALATE — Enhanced analyst investigation required. Review transaction context and supporting evidence.",
     "compliance_notice": "AUTOMATED ESCALATION NOTICE — FOR ANALYST REVIEW:\n\nThis transaction has been flagged at HIGH RISK tier by the automated detection system...",
     "risk_tier": "HIGH RISK",
-    "full_narrative": "This transaction exhibits a high risk profile...\n\n------------------------------------------------------------\nAUTOMATED ESCALATION NOTICE — FOR ANALYST REVIEW:...",
+    "full_narrative": "This transaction of 1,250.50 is classified as HIGH RISK...\n\n------------------------------------------------------------\nAUTOMATED ESCALATION NOTICE — FOR ANALYST REVIEW:...",
     "narrative_source": "llm"
   },
   "model_version": "fraud_xgb_ieee",
@@ -261,11 +261,11 @@ Interactive OpenAPI documentation is available by default at `/docs` (Swagger UI
 ##### `NarrativeOutput` Object
 | Field | Type | Allowed Values / Behavior |
 |---|---|---|
-| `investigation_brief` | `string` | 2–5 sentence plain prose summary synthesized by Groq LLaMA (or rule-based fallback if LLM is unavailable) |
+| `investigation_brief` | `string` | Plain prose summary that restates the risk factors, written by Groq. Code then adds the recommended action and, when masked columns are mentioned, a note that their meaning is not known. A rule-based brief is used instead if Groq is unavailable, or if its text contains numbers or conclusions that are not in the facts |
 | `compliance_notice` | `string` \| `null` | Statutory escalation notice under POCA 2002 s.330.<br>&bull; **`HIGH RISK`**: Full automated escalation block<br>&bull; **`ELEVATED RISK`**: Analyst review required block<br>&bull; **`MODERATE RISK` / `LOW RISK`**: `null` |
 | `risk_tier` | `string` | Mirrors tier string (e.g. `"HIGH RISK"`) |
 | `full_narrative` | `string` | `investigation_brief` concatenated with `compliance_notice` (separated by divider line), or just `investigation_brief` if notice is null |
-| `narrative_source` | `string` \| `null` | `"llm"` if generated via Groq, `"fallback"` if Groq failed or API key was missing |
+| `narrative_source` | `string` \| `null` | `"llm"` if generated via Groq, `"fallback"` if Groq failed, the API key was missing, or its text failed the check against the facts |
 
 ---
 
@@ -411,17 +411,17 @@ Interactive OpenAPI documentation is available by default at `/docs` (Swagger UI
           "category": "Transaction Amount Anomaly",
           "shap_value": 0.23145,
           "direction": "increases fraud risk",
-          "narrative": "The amount is 4.2 times the average on record for this card (or a typical amount if the card is new).",
+          "narrative": "The amount is 4.2 times this card's average past amount.",
           "fatf_ref": "Context: scrutinising transactions against what is known about the customer is part of customer due diligence under FATF Recommendation 10.",
           "uk_ref": "Relevant to ongoing monitoring and analyst-review considerations...",
           "abs_impact": 0.23145
         }
       ],
       "narrative": {
-        "investigation_brief": "This transaction exhibits a high risk profile...",
+        "investigation_brief": "This transaction of 1,250.50 is classified as HIGH RISK...",
         "compliance_notice": "AUTOMATED ESCALATION NOTICE — FOR ANALYST REVIEW:\n\n...",
         "risk_tier": "HIGH RISK",
-        "full_narrative": "This transaction exhibits a high risk profile...\n\n...",
+        "full_narrative": "This transaction of 1,250.50 is classified as HIGH RISK...\n\n...",
         "llm_model": "openai/gpt-oss-120b",
         "narrative_source": "llm"
       }

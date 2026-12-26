@@ -10,6 +10,7 @@ from langchain_groq import ChatGroq
 from langchain_core.messages import SystemMessage, HumanMessage
 import os
 from dotenv import load_dotenv
+from shap_narratives import combine_facts
 
 load_dotenv()
 
@@ -69,115 +70,87 @@ assessment.
 
 import re
 
-def _clean_narrative_for_llm(text: str) -> str:
-    """
-    Strip FATF/regulatory references from narrative text before passing
-    to the LLM. These belong in the fatf_ref field only — if the LLM
-    sees them in the risk factor lines it will echo them into the brief.
+# Shown after any brief that mentions a masked column, so no one reads a meaning into it
+_MASKED_NOTE = ("Codes such as C1, D1, M1 or id_01 are masked by the data provider; "
+                "their exact meaning is not known.")
 
-    Removes:
-      - ', informing ongoing monitoring considerations...' tail phrases
-      - ', which informs ongoing monitoring...' variants
-      - Any bare 'FATF Recommendation N' mentions
-    """
-    text = re.sub(
-        r',?\s*informing ongoing monitoring considerations.*$',
-        '', text, flags=re.IGNORECASE | re.DOTALL
-    )
-    text = re.sub(
-        r',?\s*which informs ongoing monitoring.*$',
-        '', text, flags=re.IGNORECASE | re.DOTALL
-    )
-    text = re.sub(
-        r'FATF\s+Recommendation\s+\d+',
-        '', text, flags=re.IGNORECASE
-    )
-    text = text.strip().rstrip('.,')
-    return text + '.'
+
+def _risk_facts(features: list) -> list:
+    """Sentences for the factors that raised the score, in rank order, without repeats."""
+    return combine_facts([f for f in features if f.get('shap_value', 0) > 0])
+
+
+def _with_masked_note(brief: str) -> str:
+    return f"{brief} {_MASKED_NOTE}" if re.search(r'\b(?:[CDM]\d+|id_\d\d|dist\d)\b', brief) else brief
 
 
 def build_sar_prompt(shap_dict: dict) -> str:
-    score     = shap_dict.get('fraud_score', 0.0)
     tier_info = shap_dict.get('risk_tier', {})
-    tier      = tier_info.get('tier', 'UNKNOWN')
-    action    = tier_info.get('action', '')
-    features  = shap_dict.get('top_features', [])
+    amount    = shap_dict.get('amount')
+    facts     = _risk_facts(shap_dict.get('top_features', []))
 
-    # Deduplicate by category — if 5 features all map to Identity Association,
-    # send one clean signal rather than 5 identical lines.
-    # The LLM was padding to fill 3-5 sentences from repeated identical inputs.
-    seen_categories: set = set()
-    risk_factor_lines = []
-    for f in features:
-        if f.get('shap_value', 0) > 0 and f['category'] not in seen_categories:
-            seen_categories.add(f['category'])
-            risk_factor_lines.append(
-                f"- {_clean_narrative_for_llm(f['narrative'])}"
-            )
+    lines = [f"Risk tier: {tier_info.get('tier', 'UNKNOWN')}",
+             f"Fraud score: {shap_dict.get('fraud_score', 0.0):.4f} on a scale of 0 to 1"]
+    if amount is not None:
+        lines.append(f"Transaction amount: {amount:,.2f}")
+    lines.append("Factors that raised the score, most important first:")
+    lines += [f"- {f}" for f in facts] or ["- None stood out."]
 
-    if not risk_factor_lines:
-        risk_factor_lines = ["- No dominant risk-increasing factors identified."]
+    opening = f'"This transaction of {amount:,.2f}"' if amount is not None else '"This transaction"'
 
-    # Scale sentence count to signal count — prevents padding when few signals
-    n = len(risk_factor_lines)
-    if n <= 1:
-        sentence_guidance = "2–3 sentences"
-    elif n <= 3:
-        sentence_guidance = "3–4 sentences"
-    else:
-        sentence_guidance = "4–5 sentences"
+    return f"""Write an investigation brief from these facts.
 
-    prompt = f"""You are a fraud compliance analyst drafting an investigation brief.
+{chr(10).join(lines)}
 
-Transaction ID    : {shap_dict.get('transaction_id', 'UNKNOWN')}
-Fraud Risk Score  : {score:.3f} (scale 0.000–1.000)
-Risk Tier         : {tier}
-Recommended Action: {action}
-
-Key risk factors identified by the automated detection system:
-{chr(10).join(risk_factor_lines)}
-
-Draft a concise investigation brief ({sentence_guidance}) that:
-1. States the fraud risk tier and overall risk assessment clearly
-2. Describes the specific risk patterns in plain analyst language — do not use \
-feature names with underscores, model terminology, or SHAP jargon
-3. States the recommended next action for the analyst
+Write one paragraph of {'2' if len(facts) <= 1 else '2 to 4'} sentences:
+1. Start with {opening}, then give the risk tier and score.
+2. Report the factors in the order given, in natural sentences. Say what a group of codes is \
+once, then list its codes with their values and comparisons. Keep numbers and codes (such as C1) \
+exactly as given.
+Stop there. The recommended action is added separately.
 
 Rules:
-- Write only the investigation brief prose. No preamble. No bullet points. \
-No headings. Plain paragraph prose only.
-- Start with "This transaction..." — do not include the transaction ID in the prose.
-- Do not open with "The automated detection system..." — describe what the \
-transaction exhibits, not what a system detected.
-- Do not mention model names, SHAP, XGBoost, Random Forest, or any ML terms.
-- Do not mention FATF, FATF Recommendations, AML regulations, or any compliance \
-framework by name — regulatory references appear only in the separate compliance \
-notice, not in the investigation brief.
-- Use "elevated identity verification risk" rather than "higher risk of identity \
-verification issues" — consistent professional register throughout.
-- Use "continue standard transaction monitoring" rather than "continue monitoring \
-this transaction" — monitoring applies to ongoing activity, not a single completed \
-transaction.
-- Do not repeat the same point twice — if the risk tier already states no \
-immediate action is required, do not restate it at the end of the brief.
-- Do not fabricate information not present in the risk factors above.
-- The risk factors listed above are the ONLY signals driving this assessment. \
-Do not reference any other signals, patterns, or attributes not explicitly \
-listed above, even if they seem relevant.
-- Do not pad the brief — write only as many sentences as the signals support. \
-Do not invent combinations or patterns not directly stated above.
-- Do not assert "this transaction is suspicious" as a bare claim — describe \
-the specific indicators and why they are noteworthy.
-- Language must be professional and appropriate for an internal case note. Write in the style of a fraud analyst documenting a case — concise, factual, objective. Avoid repetitive phrases such as "The automated detection system has identified", "Additionally", "Furthermore", or other generic report transitions."""
+- The facts above are everything that is known. Restate them; do not interpret them.
+- Codes such as C1 are masked. Describe each one only in the words given. Never say what it \
+might count, measure or mean.
+- Do not call anything unusual, abnormal, suspicious, inconsistent or a mismatch, and do not \
+suggest causes, motives or types of fraud. The comparison with past transactions speaks for itself.
+- Do not compare two facts with each other unless a fact already does.
+- Do not mention models, SHAP, laws, regulations or FATF.
+- Plain, professional prose. No headings, bullet points or currency symbols."""
 
-    return prompt
+
+# Words that state a conclusion. Allowed only if one of the supplied facts uses them.
+_CLAIM_WORDS = re.compile(
+    r"mismatch|unusual|atypical|abnormal|anomal|irregular|inconsisten|deviat|suspicio|illicit|"
+    r"crimin|launder|stolen|compromis|misuse|takeover|synthetic|verif|certain|legitima|"
+    r"location|geograph|distinct|multiple|differ|align|suggest|\bhigh (?:count|number|volume)",
+    re.IGNORECASE)
+_NUMBER = re.compile(r"(?<![\w.])\d[\d,]*(?:\.\d+)?")
+
+
+def _unsupported_claims(brief: str, facts: str) -> list:
+    """
+    Numbers and conclusion words in the brief that the facts do not contain.
+    A prompt cannot guarantee the model adds nothing, so the text is checked too.
+    It cannot catch every invention: other wording can still slip through.
+    """
+    known = [float(n.replace(',', '')) for n in _NUMBER.findall(facts)]
+
+    def supported(n: str) -> bool:
+        value, decimals = float(n.replace(',', '')), len(n.partition('.')[2])
+        return any(abs(round(k, decimals) - value) < 1e-9 for k in known)
+
+    lower = facts.lower()
+    return ([n for n in _NUMBER.findall(brief) if not supported(n)] +
+            [w for w in _CLAIM_WORDS.findall(brief) if w.lower() not in lower])
 
 
 # ---------------------------------------------------------------------------
 # Narrative fallback — used when Groq is unavailable, key missing, or empty response
 # ---------------------------------------------------------------------------
 
-def _build_fallback_brief(tier: str, features: list, action: str) -> str:
+def _build_fallback_brief(tier: str, features: list) -> str:
     """
     Constructs a rule-based investigation brief from SHAP narratives directly.
     Used when the Groq LLM call fails, the API key is missing, or returns an
@@ -187,25 +160,16 @@ def _build_fallback_brief(tier: str, features: list, action: str) -> str:
     Core fraud scoring and compliance escalation continue even if narrative
     generation fails."
     """
-    # Features in one family share a sentence, so keep each sentence once, in rank order
-    risk_narratives = list(dict.fromkeys(
-        f['narrative']
-        for f in features
-        if f.get('shap_value', 0) > 0
-    ))
-    # 'MONITOR — No immediate action required. ...' -> the sentences after the dash
-    next_step = action.split(' — ', 1)[-1]
-
+    risk_narratives = _risk_facts(features)
     if risk_narratives:
         return (
             f"This transaction has been classified as {tier}. "
             "The main factors that raised the score were as follows. "
-            f"{' '.join(risk_narratives)} {next_step}"
+            f"{' '.join(risk_narratives)}"
         )
     return (
         f"This transaction has been classified as {tier}. "
-        "No dominant risk-increasing factors were identified by the automated system. "
-        f"{next_step}"
+        "No dominant risk-increasing factors were identified by the automated system."
     )
 
 
@@ -246,7 +210,7 @@ def draft_sar_narrative(shap_dict: dict) -> dict:
 
         llm = ChatGroq(
         model=LLM_MODEL,
-        temperature=0.2,
+        temperature=0,            # restating facts, so no variety wanted
         max_tokens=800,           # was 400 — room for reasoning + answer
         reasoning_effort="low",   # new — caps hidden reasoning so it doesn't eat the whole budget
         timeout=15,               # seconds per attempt; without it a silent Groq blocks the request forever
@@ -255,20 +219,14 @@ def draft_sar_narrative(shap_dict: dict) -> dict:
 )
 
         system_prompt = (
-            "You are a senior fraud analyst writing internal case notes "
-            "for a financial institution's fraud and compliance team. "
-            "Write in concise, factual, objective language — the style of an "
-            "experienced analyst documenting a case, not a report generator. "
-            "Base every statement only on the supplied evidence. "
-            "Do not fabricate information. Do not use ML or statistical terminology. "
-            "Avoid generic transitions such as 'Additionally', 'Furthermore', "
-            "'It is worth noting', or 'The automated detection system has identified'. "
-            "Do not use marketing or conversational language."
+            "You are a fraud analyst writing internal case notes. You restate the "
+            "supplied facts clearly and add nothing to them."
         )
+        prompt = build_sar_prompt(shap_dict)
 
         messages = [
             SystemMessage(content=system_prompt),
-            HumanMessage(content=build_sar_prompt(shap_dict)),
+            HumanMessage(content=prompt),
         ]
 
         response = llm.invoke(messages)
@@ -279,16 +237,30 @@ def draft_sar_narrative(shap_dict: dict) -> dict:
             else None
         )
 
+        # The model sometimes uses narrow spaces and special hyphens: "96\u202f%"
+        investigation_brief = re.sub(r'[\u00a0\u202f\u2009]', ' ', investigation_brief or '')
+        investigation_brief = re.sub(r'(?<=\d) %', '%', investigation_brief).replace('\u2011', '-')
+
         if not investigation_brief:
             raise ValueError("Groq returned an empty response.")
+
+        facts = prompt.partition("Write one paragraph")[0]
+        unsupported = _unsupported_claims(investigation_brief, facts)
+        if unsupported:
+            raise ValueError(f"Groq added claims that are not in the facts: {unsupported}")
 
     except Exception as e:
         # Missing API key, Groq outage, rate limit, empty response — all fall
         # back to the rule-based brief instead of raising.
         logger.warning(f"[sar_drafter] LLM call failed: {e}. Using fallback brief.", exc_info=True)
-        investigation_brief = _build_fallback_brief(tier, features, action)
+        investigation_brief = _build_fallback_brief(tier, features)
         narrative_source = 'fallback'
         LLM_MODEL = 'none'
+
+    # Added here, not by the LLM, so the action is always complete and word for word
+    if action:
+        investigation_brief = f"{investigation_brief} Recommended action: {action}"
+    investigation_brief = _with_masked_note(investigation_brief)
 
     # Deterministic compliance block — always injected regardless of LLM path
     # MODERATE RISK = above classification threshold but below ELEVATED (0.40).
