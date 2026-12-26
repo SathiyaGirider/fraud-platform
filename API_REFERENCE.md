@@ -52,6 +52,7 @@ Interactive OpenAPI documentation is available by default at `/docs` (Swagger UI
        ]
      }
      ```
+     `POST /predict` also returns 422 (`number_out_of_range`) for any number that is infinite or beyond ±1e15.
    - **HTTP 404 Not Found** (e.g., transaction does not exist):
      ```json
      {
@@ -59,10 +60,10 @@ Interactive OpenAPI documentation is available by default at `/docs` (Swagger UI
      }
      ```
    - **HTTP 503 Service Unavailable** (`POST /predict` only): the prediction could not be written to the audit log, so no score is returned.
-   - **HTTP 500 Internal Server Error** (uncaught pipeline exceptions):
+   - **HTTP 500 Internal Server Error** (uncaught pipeline exceptions). Details are written to the server log only:
      ```json
      {
-       "detail": "<error_message_string>"
+       "detail": "Prediction failed. Please try again."
      }
      ```
 

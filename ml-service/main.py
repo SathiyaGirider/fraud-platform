@@ -1,6 +1,10 @@
 from fastapi import FastAPI,HTTPException,Request,Security
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from fastapi.security import APIKeyHeader
-from pydantic import BaseModel,Field
+from pydantic import BaseModel,Field,field_validator
+from pydantic_core import PydanticCustomError
 from typing import Optional,List,Dict,Literal
 import time
 import json
@@ -48,6 +52,16 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PATCH"],
     allow_headers=["Content-Type","X-API-Key"],
 )
+
+@app.exception_handler(RequestValidationError)
+def validation_error(request:Request,exc:RequestValidationError):
+    # The 422 body repeats the bad input. Infinity is not valid JSON, so send it as text.
+    errors=json.loads(json.dumps(jsonable_encoder(exc.errors())),parse_constant=str)
+    return JSONResponse(status_code=422,content={"detail":errors})
+
+# Far above any real value (the largest in the dataset is about 16 million), but small
+# enough that the engineered features still fit in the model's float32 input.
+MAX_NUMBER=1e15
 
 class TransactionRequest(BaseModel):
     # Required core
@@ -165,6 +179,13 @@ class TransactionRequest(BaseModel):
 
     generate_narrative: bool = True
 
+    @field_validator("*")
+    @classmethod
+    def number_in_range(cls,v):
+        if isinstance(v,(int,float)) and abs(v)>MAX_NUMBER:
+            raise PydanticCustomError("number_out_of_range","Number is infinite or too large")
+        return v
+
 class FeatureContribution(BaseModel):
     feature: str
     shap_value: float
@@ -227,8 +248,10 @@ def predict(request:TransactionRequest):
     try:
         result=predict_and_explain(txn,generate_narrative=generate_narrative)
     
-    except Exception as e:
-        raise HTTPException(status_code=500,detail=str(e))
+    except Exception:
+        # Details go to the server log only; the caller gets a generic message.
+        logger.exception("Prediction failed for transaction %s",request.TransactionID)
+        raise HTTPException(status_code=500,detail="Prediction failed. Please try again.")
     
     try:
         log_prediction(result,txn)
