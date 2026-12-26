@@ -6,10 +6,9 @@ from typing import Optional
 from dotenv import load_dotenv
 from datetime import datetime,UTC
 load_dotenv()
-DATABASE_URL =os.environ.get(
-    'DATABASE_URL',
-    'postgresql://postgres:password@localhost:5432/fraud_platform'
-)
+DATABASE_URL=os.environ.get('DATABASE_URL')
+if not DATABASE_URL:
+    raise RuntimeError("DATABASE_URL is not set. Add it to .env or to the service's environment variables.")
 engine=create_engine(DATABASE_URL)
 SessionLocal=sessionmaker(bind=engine)
 
