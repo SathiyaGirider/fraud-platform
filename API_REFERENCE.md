@@ -103,8 +103,8 @@ Interactive OpenAPI documentation is available by default at `/docs` (Swagger UI
 ```json
 {
   "status": "healthy",
-  "model_version": "fraud_rf_ieee",
-  "mlflow_run_id": "77a03c013a734d1097ae7a4131fc519b",
+  "model_version": "fraud_xgb_ieee",
+  "mlflow_run_id": "6f2d87fa311442c3ab0d395e91f35ae9",
   "uptime_seconds": 1420,
   "timestamp": "2026-10-02T06:44:29.123456+00:00"
 }
@@ -115,8 +115,8 @@ Interactive OpenAPI documentation is available by default at `/docs` (Swagger UI
 | Field | Type | Description | Example / Values |
 |---|---|---|---|
 | `status` | `string` | Service operational health status | `"healthy"` |
-| `model_version` | `string` | Internal identifier for active model artifact | `"fraud_rf_ieee"` |
-| `mlflow_run_id` | `string` | MLflow tracking run ID used to train/log the model | `"77a03c013a734d1097ae7a4131fc519b"` |
+| `model_version` | `string` | Internal identifier for active model artifact | `"fraud_xgb_ieee"` |
+| `mlflow_run_id` | `string` | MLflow tracking run ID used to train/log the model | `"6f2d87fa311442c3ab0d395e91f35ae9"` |
 | `uptime_seconds` | `integer` | Seconds elapsed since server startup | `1420` |
 | `timestamp` | `string` (ISO 8601) | Current server time in UTC | `"2026-10-02T06:44:29.123456+00:00"` |
 
@@ -124,7 +124,7 @@ Interactive OpenAPI documentation is available by default at `/docs` (Swagger UI
 
 ### 3.2 `POST /predict`
 
-**Purpose:** Executes the full ML inference pipeline: preprocesses transaction attributes, generates fraud probability via Random Forest, computes SHAP feature attributions, drafts a compliance-framed investigation narrative via Groq LLM (optional), logs the audit record to PostgreSQL, and returns the structured evaluation.
+**Purpose:** Executes the full ML inference pipeline: preprocesses transaction attributes, generates fraud probability via XGBoost, computes SHAP feature attributions, drafts a compliance-framed investigation narrative via Groq LLM (optional), logs the audit record to PostgreSQL, and returns the structured evaluation.
 
 #### Request Headers
 - `Content-Type: application/json`
@@ -223,7 +223,7 @@ Interactive OpenAPI documentation is available by default at `/docs` (Swagger UI
     "full_narrative": "This transaction exhibits a high risk profile...\n\n------------------------------------------------------------\nAUTOMATED ESCALATION NOTICE — FOR ANALYST REVIEW:...",
     "narrative_source": "llm"
   },
-  "model_version": "fraud_rf_ieee",
+  "model_version": "fraud_xgb_ieee",
   "pipeline_latency_ms": 1420.5
 }
 ```
@@ -234,18 +234,18 @@ Interactive OpenAPI documentation is available by default at `/docs` (Swagger UI
 |---|---|---|
 | `transaction_id` | `integer` | Echoes `TransactionID` from request |
 | `fraud_score` | `float` | Model-estimated probability of fraud (range `0.0` to `1.0`, rounded to 4 decimals) |
-| `is_fraud` | `boolean` | Binary classification (`true` if `fraud_score >= threshold` [default 0.17], otherwise `false`) |
+| `is_fraud` | `boolean` | Binary classification (`true` if `fraud_score >= threshold` [currently 0.20], otherwise `false`) |
 | `risk_tier` | `object` | Structured risk tier object (see [RiskTier Object](#risktier-object-post-predict)) |
 | `risk_themes` | `array[string]` | Distinct list of categories for positive SHAP contributors in rank order (e.g. `["Transaction Amount Anomaly"]`) |
 | `top_shap` | `array[object]` | Top risk-increasing features grouped by category (see [RiskGroup Object](#riskgroup-object-post-predict)). Empty `[]` if no positive features. |
 | `narrative` | `object` \| `null` | Structured narrative object (see [NarrativeOutput Object](#narrativeoutput-object)). `null` if `generate_narrative` was `false`. |
-| `model_version` | `string` | Identifies active model (always `"fraud_rf_ieee"`) |
+| `model_version` | `string` | Identifies active model (always `"fraud_xgb_ieee"`) |
 | `pipeline_latency_ms` | `float` | End-to-end execution time in milliseconds |
 
 ##### `RiskTier` Object (`POST /predict`)
 | Field | Type | Allowed Values / Behavior |
 |---|---|---|
-| `tier` | `string` | `"HIGH RISK"` (score &ge; 0.75)<br>`"ELEVATED RISK"` (score &ge; 0.40)<br>`"MODERATE RISK"` (score &ge; 0.17 threshold)<br>`"LOW RISK"` (score < 0.17) |
+| `tier` | `string` | `"HIGH RISK"` (score &ge; 0.75)<br>`"ELEVATED RISK"` (score &ge; 0.40)<br>`"MODERATE RISK"` (score &ge; the threshold, currently 0.20)<br>`"LOW RISK"` (score below the threshold) |
 | `action` | `string` | Analyst procedural instruction (e.g. `"ESCALATE — Enhanced analyst investigation required..."`) |
 | `color_code` | `string` \| `null` | Visual status badge color token: `"RED"`, `"AMBER"`, `"YELLOW"`, or `"GREEN"` |
 
@@ -401,7 +401,7 @@ Interactive OpenAPI documentation is available by default at `/docs` (Swagger UI
       "is_fraud": true,
       "fraud_score": 0.8542,
       "risk_tier": "HIGH RISK",
-      "model_version": "fraud_rf_ieee",
+      "model_version": "fraud_xgb_ieee",
       "status": "confirmed_fraud",
       "analyst_id": "analyst_42",
       "action_timestamp": "2026-10-02T06:50:00.123456+00:00",
@@ -446,7 +446,7 @@ Interactive OpenAPI documentation is available by default at `/docs` (Swagger UI
 | `is_fraud` | `boolean` | Binary model prediction flag |
 | `fraud_score` | `float` | Model prediction probability (0.0 to 1.0) |
 | `risk_tier` | `string` | **Plain string** (e.g. `"HIGH RISK"`, `"ELEVATED RISK"`, `"MODERATE RISK"`, `"LOW RISK"`). *Notice: not an object.* |
-| `model_version` | `string` | Model version (e.g. `"fraud_rf_ieee"`) |
+| `model_version` | `string` | Model version (e.g. `"fraud_xgb_ieee"`) |
 | `status` | `string` | Current review status: `"pending"`, `"confirmed_fraud"`, `"false_positive"`, or `"escalated"` |
 | `analyst_id` | `string` \| `null` | Analyst identifier for latest action, or `null` if pending |
 | `action_timestamp` | `string` \| `null` | Timestamp of latest action, or `null` if pending |

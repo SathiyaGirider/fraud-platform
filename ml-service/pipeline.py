@@ -30,9 +30,13 @@ from sar_drafter import draft_sar_narrative
 # the in-memory objects. This is the correct pattern for production ML APIs.
 # ---------------------------------------------------------------------------
 
-model     = joblib.load('../models/fraud_model.pkl')
+# The Random Forest it replaced is still in fraud_model.pkl / threshold.pkl
+MODEL_VERSION = 'fraud_xgb_ieee'
+MLFLOW_RUN_ID = '6f2d87fa311442c3ab0d395e91f35ae9'
+
+model     = joblib.load('../models/fraud_model_xgb.pkl')
 feat_cols = joblib.load('../models/feature_cols.pkl')
-threshold = joblib.load('../models/threshold.pkl')      # from Week 2 tuning
+threshold = joblib.load('../models/threshold_xgb.pkl')  # F1-optimal on validation (train_xgboost.py)
 uid_stats = joblib.load('../models/uid_stats.pkl')      # from build_uid_stats(df_train)
 df_train  = joblib.load('../models/df_train_sample.pkl')  # small sample for freq encoding lookups
 cat_id_freq_maps = joblib.load('../models/cat_id_freq_maps.pkl')
@@ -48,7 +52,8 @@ _bg_sample = (
 explainer = shap_lib.TreeExplainer(
     model,
     data=_bg_sample,
-    feature_perturbation="interventional"
+    feature_perturbation="interventional",
+    model_output="probability",  # default is log-odds, which would not add up to the fraud score
 )
 
 # prod_cols derived from feat_cols — no separate pkl needed
@@ -194,19 +199,11 @@ def predict_and_explain(
     is_fraud   = fraud_prob >= threshold
 
     # 3. SHAP explanation with compliance annotations
-    # SHAP output shape is RF-specific: depending on shap version this is either
-    # a list [class0_array, class1_array] (each shape (n_samples, n_feats)),
-    # or a single array of shape (n_samples, n_feats, 2). Handle both.
-    raw_shap = explainer.shap_values(X, check_additivity=False)
-
-    if isinstance(raw_shap, list):
-        # older shap API: list of per-class arrays
-        shap_values_row = raw_shap[1][0]
-    else:
-        # newer shap API: (n_samples, n_feats, n_classes) — take class 1 (fraud)
-        shap_values_row = raw_shap[0, :, 1]
-
-    shap_values_row = np.asarray(shap_values_row, dtype=np.float64)
+    # XGBoost gives one set of values, for fraud: shape (n_samples, n_feats).
+    # (A scikit-learn forest gives one set per class.)
+    shap_values_row = np.asarray(
+        explainer.shap_values(X, check_additivity=False)[0], dtype=np.float64
+    )
 
     shap_dict = build_shap_dict(
         transaction_id=str(txn.get('TransactionID', 'UNKNOWN')),
@@ -232,7 +229,7 @@ def predict_and_explain(
         'top_shap':            group_top_features(shap_dict['top_features']),
         'top_shap_flat':       shap_dict['top_features'],
         'narrative':           narrative_output,
-        'model_version':       'fraud_rf_ieee',
+        'model_version':       MODEL_VERSION,
         'pipeline_latency_ms': round((t_end - t_start) * 1000, 1),
     }
 

@@ -12,7 +12,7 @@ import logging
 import os
 import secrets
 from datetime import datetime,UTC
-from pipeline import predict_and_explain
+from pipeline import predict_and_explain,MODEL_VERSION,MLFLOW_RUN_ID
 from database import log_prediction,init_db,SessionLocal,PredictionLog,StatusHistory
 from contextlib import asynccontextmanager
 logger=logging.getLogger(__name__)
@@ -232,8 +232,8 @@ startup_time=datetime.now(UTC)
 def health():
     return{
         "status":"healthy",
-        "model_version":"fraud_rf_ieee",
-        "mlflow_run_id":"77a03c013a734d1097ae7a4131fc519b",
+        "model_version":MODEL_VERSION,
+        "mlflow_run_id":MLFLOW_RUN_ID,
         "uptime_seconds":(datetime.now(UTC)-startup_time).seconds,
         "timestamp":datetime.now(UTC).isoformat()
     }

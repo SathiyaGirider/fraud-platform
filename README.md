@@ -2,12 +2,12 @@
 
 > Most fraud detection systems give analysts a score. This platform gives them a reason.
 
-It predicts fraudulent transactions using a Random Forest model, explains each prediction with SHAP, converts those explanations into analyst-ready investigation narratives using Groq LLaMA, and logs every decision to PostgreSQL through a FastAPI service.
+It predicts fraudulent transactions using an XGBoost model, explains each prediction with SHAP, converts those explanations into analyst-ready investigation narratives using Groq LLaMA, and logs every decision to PostgreSQL through a FastAPI service.
 
 <p align="center">
   <img alt="Python" src="https://img.shields.io/badge/Python-3.11-blue?logo=python&logoColor=white">
   <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-backend-009688?logo=fastapi&logoColor=white">
-  <img alt="scikit-learn" src="https://img.shields.io/badge/scikit--learn-RandomForest-F7931E?logo=scikitlearn&logoColor=white">
+  <img alt="XGBoost" src="https://img.shields.io/badge/XGBoost-classifier-EB5E28">
   <img alt="SHAP" src="https://img.shields.io/badge/SHAP-explainability-8A2BE2">
   <img alt="PostgreSQL" src="https://img.shields.io/badge/PostgreSQL-audit_log-4169E1?logo=postgresql&logoColor=white">
   <img alt="MLflow" src="https://img.shields.io/badge/MLflow-experiment_tracking-0194E2?logo=mlflow&logoColor=white">
@@ -21,7 +21,7 @@ Transaction
 Feature Engineering
     │
     ▼
-Random Forest
+XGBoost
     │
     ▼
 SHAP
@@ -76,7 +76,7 @@ This platform addresses both problems by combining explainable machine learning,
 - **Full audit logging** — every prediction, SHAP snapshot, and narrative is stored in PostgreSQL as an immutable record.
 - **FastAPI service** — REST API with Pydantic validation and auto-generated Swagger docs.
 - **MLflow experiment tracking** — every training run tracked with parameters and metrics.
-- **Random Forest classifier** — tuned for severe class imbalance (`class_weight='balanced'`) across 105 engineered features.
+- **XGBoost classifier** — 105 engineered features, with the decision threshold tuned on validation for a 3.5% fraud rate.
 - **Chronological train/val/test split** — a deliberate departure from the random splits typically used on this dataset, chosen to eliminate temporal leakage.
 
 ## Architecture
@@ -84,7 +84,7 @@ This platform addresses both problems by combining explainable machine learning,
 ```mermaid
 flowchart LR
     A[Transaction Request] --> B[Feature Engineering]
-    B --> C[Random Forest Model]
+    B --> C[XGBoost Model]
     C --> D[SHAP Explainer]
     D --> E[Narrative Translator + Groq LLaMA]
     E --> F[FastAPI Response]
@@ -101,7 +101,7 @@ flowchart LR
 
 - 105 engineered features covering transaction timing, amount ratios, email domain signals, device type, and card metadata. Feature engineering focused on creating behaviour-based signals rather than relying solely on raw transaction attributes.
 - Chronological 80/10/10 split; features that require historical statistics (e.g. card-level averages, domain frequencies) are computed from the training partition only.
-- `RandomForestClassifier(class_weight='balanced')`, chosen over SMOTE-based rebalancing since SMOTE's interpolation is incompatible with a chronological split.
+- XGBoost (700 trees, depth 8, learning rate 0.1) with no class weighting: `scale_pos_weight` did not improve validation PR-AUC (0.591 vs 0.606) and inflated the scores the risk tiers rely on. Trained by `ml-service/train_xgboost.py`.
 - All runs tracked in MLflow (SQLite backend).
 
 ## Explainability & Compliance Layer
@@ -125,7 +125,7 @@ Compliance references — to FATF Recommendations 10, 15, and 20, and to UK POCA
     "No past transactions are on record for this card and address."
   ],
   "investigation_brief": "TODO: replace with a real generated narrative from the deployed service.",
-  "model_version": "rf_v1"
+  "model_version": "fraud_xgb_ieee"
 }
 ```
 
@@ -145,7 +145,7 @@ Full schemas are defined via Pydantic and browsable at `/docs`.
 
 | Category | Tools |
 |---|---|
-| Modeling | Python, scikit-learn (Random Forest) |
+| Modeling | Python, XGBoost, scikit-learn |
 | Explainability | SHAP |
 | Narrative generation | Groq LLaMA, LangChain |
 | API | FastAPI, Pydantic, Swagger |
@@ -161,11 +161,11 @@ Full schemas are defined via Pydantic and browsable at `/docs`.
 
 | Metric | Score |
 |---|---|
-| PR-AUC | `TODO` |
-| ROC-AUC | `TODO` |
-| Precision @ threshold | `TODO` |
-| Recall @ threshold | `TODO` |
-| Decision threshold | `TODO` |
+| PR-AUC | 0.541 |
+| ROC-AUC | 0.911 |
+| Precision @ threshold | 57.5% |
+| Recall @ threshold | 50.4% |
+| Decision threshold | 0.20 |
 | Avg. `/predict` latency (with narrative) | `TODO` ms |
 
 ## Screenshots
@@ -233,7 +233,7 @@ Visit `http://localhost:8000/docs` for interactive API documentation.
 ## Lessons Learned
 
 - Chronological splitting is non-negotiable for transaction data — it exposed feature engineering mistakes that a random split would have hidden.
-- Random Forest outperformed XGBoost's generalization on the chronological split, which shaped the final model choice over the initially planned XGBoost baseline.
+- XGBoost beat the Random Forest clearly on validation (PR-AUC 0.606 vs 0.583), but on the later test period the gain was within chance (0.541 vs 0.533). It was chosen for about equal accuracy with roughly 15x faster explanations and a file over 100x smaller.
 - SHAP computation latency was a real bottleneck; initializing `TreeExplainer` once at module load with a fixed background sample (rather than per-request) made per-prediction explanation times practical.
 - Keeping compliance language deterministic — hardcoded Python constants rather than LLM output — was the single most important architectural decision for making the narrative layer trustworthy and auditable.
 
