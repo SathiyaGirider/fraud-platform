@@ -244,11 +244,12 @@ def predict(request:TransactionRequest):
 def update_prediction_status(transaction_id: str, action: AnalystAction):
     db = SessionLocal()
     try:
-        record = db.query(PredictionLog).filter(
+        # A transaction scored more than once has several rows; the decision applies to all of them
+        records = db.query(PredictionLog).filter(
             PredictionLog.transaction_id == transaction_id
-        ).first()
+        ).all()
 
-        if not record:
+        if not records:
             raise HTTPException(status_code=404, detail="Transaction not found")
 
         now = datetime.now(UTC)
@@ -263,19 +264,19 @@ def update_prediction_status(transaction_id: str, action: AnalystAction):
         )
         db.add(history_entry)
 
-        # 2. Update denormalized cache on PredictionLog row for fast queries
-        record.status = action.status
-        record.analyst_id = action.analyst_id
-        record.action_timestamp = now
+        # 2. Update denormalized cache on every PredictionLog row for fast queries
+        for record in records:
+            record.status = action.status
+            record.analyst_id = action.analyst_id
+            record.action_timestamp = now
 
         db.commit()
-        db.refresh(record)
 
         return {
-            "transaction_id": record.transaction_id,
-            "status": record.status,
-            "analyst_id": record.analyst_id,
-            "action_timestamp": record.action_timestamp.isoformat(),
+            "transaction_id": transaction_id,
+            "status": action.status,
+            "analyst_id": action.analyst_id,
+            "action_timestamp": now.isoformat(),
             "note": action.note,
         }
     finally:
