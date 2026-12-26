@@ -58,6 +58,7 @@ Interactive OpenAPI documentation is available by default at `/docs` (Swagger UI
        "detail": "Transaction not found"
      }
      ```
+   - **HTTP 503 Service Unavailable** (`POST /predict` only): the prediction could not be written to the audit log, so no score is returned.
    - **HTTP 500 Internal Server Error** (uncaught pipeline exceptions):
      ```json
      {

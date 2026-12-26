@@ -36,6 +36,10 @@ class PredictionLog(Base):
     narrative: Mapped[str]=mapped_column(Text)   # json.dumps(narrative dict)
     pipeline_latency_ms: Mapped[float]=mapped_column(Float)
 
+    # What the decision was based on. Nullable: rows logged before these existed have neither.
+    input_json: Mapped[Optional[str]]=mapped_column(Text, nullable=True)   # json.dumps(raw transaction)
+    threshold: Mapped[Optional[float]]=mapped_column(Float, nullable=True)
+
     status: Mapped[str]=mapped_column(String(20), default="pending", server_default="pending", nullable=False)
     analyst_id: Mapped[str]=mapped_column(String(50), nullable=True)
     action_timestamp: Mapped[datetime]=mapped_column(DateTime, nullable=True)
@@ -62,11 +66,12 @@ def init_db():
     Base.metadata.create_all(bind=engine)
     print("Database tables created")
 
-def log_prediction(result:dict):
+def log_prediction(result:dict,transaction:dict):
     """
     Write a prediction result to the audit log.
     Expects result['top_shap_flat'] — the flat list from pipeline.py,
     not the grouped 'top_shap' used in the API response.
+    transaction is the validated request, stored so the decision can be re-run.
     """
     db=SessionLocal()
     try:
@@ -79,6 +84,8 @@ def log_prediction(result:dict):
             shap_json=json.dumps(result['top_shap_flat']),
             narrative=json.dumps(result.get('narrative')),
             pipeline_latency_ms=result.get('pipeline_latency_ms'),
+            input_json=json.dumps(transaction),
+            threshold=result['threshold'],
         )    
         db.add(log)
         db.commit()
@@ -100,6 +107,20 @@ def add_analyst_columns():
         """))
         conn.commit()
     print("Analyst columns added")
+
+def add_audit_columns():
+    """Run once on an existing database, before deploying code that writes these columns. Safe to re-run."""
+    from sqlalchemy import text
+    with engine.connect() as conn:
+        # Fail fast instead of queueing behind a busy table and blocking the app.
+        conn.execute(text("SET LOCAL lock_timeout = '5s'"))
+        conn.execute(text("""
+            ALTER TABLE prediction_log
+            ADD COLUMN IF NOT EXISTS input_json TEXT,
+            ADD COLUMN IF NOT EXISTS threshold DOUBLE PRECISION;
+        """))
+        conn.commit()
+    print("Audit columns added")
 
 def create_status_history_table():
     """Create status_history table and indexes if they do not exist without touching prediction_log."""

@@ -3,10 +3,13 @@ from pydantic import BaseModel,Field
 from typing import Optional,List,Dict,Literal
 import time
 import json
+import logging
 from datetime import datetime,UTC
 from pipeline import predict_and_explain
 from database import log_prediction,init_db,SessionLocal,PredictionLog,StatusHistory
 from contextlib import asynccontextmanager
+logger=logging.getLogger(__name__)
+
 @asynccontextmanager
 async def lifespan(app:FastAPI):
     # Startup
@@ -208,9 +211,11 @@ def predict(request:TransactionRequest):
         raise HTTPException(status_code=500,detail=str(e))
     
     try:
-        log_prediction(result)
-    except Exception as e:
-        print(f"Audit log failed: {e}")
+        log_prediction(result,txn)
+    except Exception:
+        # No record, no decision: an unlogged score would break the audit trail.
+        logger.exception("Audit log write failed")
+        raise HTTPException(status_code=503,detail="Prediction could not be recorded. Please try again.")
     
     return result
 

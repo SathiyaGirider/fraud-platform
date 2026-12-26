@@ -224,6 +224,7 @@ def predict_and_explain(
         'transaction_id':      txn.get('TransactionID', 'UNKNOWN'),
         'fraud_score':         round(fraud_prob, 4),
         'is_fraud':            bool(is_fraud),
+        'threshold':           float(threshold),
         'risk_tier':           shap_dict['risk_tier'],
         'risk_themes':         shap_dict.get('risk_themes', []),
         'top_shap':            group_top_features(shap_dict['top_features']),
