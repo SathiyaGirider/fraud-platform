@@ -249,6 +249,8 @@ def draft_sar_narrative(shap_dict: dict) -> dict:
         temperature=0.2,
         max_tokens=800,           # was 400 — room for reasoning + answer
         reasoning_effort="low",   # new — caps hidden reasoning so it doesn't eat the whole budget
+        timeout=15,               # seconds per attempt; without it a silent Groq blocks the request forever
+        max_retries=1,            # so the fallback brief takes over after about 30 s at worst
         api_key=api_key
 )
 

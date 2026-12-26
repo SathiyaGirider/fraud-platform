@@ -1,4 +1,4 @@
-from fastapi import FastAPI,HTTPException,Request,Security
+from fastapi import FastAPI,HTTPException,Query,Request,Security
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -234,7 +234,7 @@ def health():
         "status":"healthy",
         "model_version":MODEL_VERSION,
         "mlflow_run_id":MLFLOW_RUN_ID,
-        "uptime_seconds":(datetime.now(UTC)-startup_time).seconds,
+        "uptime_seconds":int((datetime.now(UTC)-startup_time).total_seconds()),
         "timestamp":datetime.now(UTC).isoformat()
     }
 
@@ -342,8 +342,8 @@ def get_prediction_history(transaction_id: str):
 
 @app.get("/predictions")
 def get_predictions(
-    limit: int = 20,
-    offset: int = 0,
+    limit: int = Query(20, ge=1, le=100),
+    offset: int = Query(0, ge=0),
     status: Optional[str] = None,
     transaction_id: Optional[str] = None,
 ):

@@ -181,7 +181,7 @@ Interactive OpenAPI documentation is available by default at `/docs` (Swagger UI
 ##### Pipeline Control Flags
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `generate_narrative` | `boolean` | `true` | When `true`, calls Groq LLaMA (`openai/gpt-oss-120b`) to draft an investigation narrative. When `false`, skips LLM generation (resulting in `narrative: null`) for lower latency (~15ms vs ~1500ms). |
+| `generate_narrative` | `boolean` | `true` | When `true`, calls Groq LLaMA (`openai/gpt-oss-120b`) to draft an investigation narrative. When `false`, skips LLM generation (resulting in `narrative: null`) for lower latency. If Groq does not answer, the request takes about 30 seconds at most and uses the rule-based brief. |
 
 ---
 
@@ -384,7 +384,7 @@ Interactive OpenAPI documentation is available by default at `/docs` (Swagger UI
 #### Query Parameters
 | Parameter | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `limit` | `integer` | No | `20` | Maximum number of records to return |
+| `limit` | `integer` | No | `20` | Maximum number of records to return, 1 to 100 (otherwise 422) |
 | `offset` | `integer` | No | `0` | Number of records to skip (for pagination) |
 | `status` | `string` | No | `null` | Exact match filter on review status (`"pending"`, `"confirmed_fraud"`, `"false_positive"`, `"escalated"`) |
 | `transaction_id` | `string` | No | `null` | Substring match filter on `transaction_id` (SQL `LIKE %transaction_id%`) |
