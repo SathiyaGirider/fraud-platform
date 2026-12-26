@@ -25,11 +25,10 @@ Interactive OpenAPI documentation is available by default at `/docs` (Swagger UI
    > [!NOTE]
    > `CORSMiddleware` is configured in `main.py` with:
    > ```python
-   > allow_origins=["*"]  # Configured for development
+   > allow_origins=ALLOWED_ORIGINS  # comma-separated ALLOWED_ORIGINS env variable; empty = no browser access
    > allow_methods=["GET", "POST", "PATCH"]
-   > allow_headers=["*"]
+   > allow_headers=["Content-Type", "X-API-Key"]
    > ```
-   > For production deployment, `allow_origins` should be tightened to the specific deployed frontend origin(s) (e.g. `https://your-frontend.vercel.app`).
 
 2. **Audit Architecture (Append-Only Status History):**
    - Status updates are **never overwritten in place**.
@@ -37,7 +36,8 @@ Interactive OpenAPI documentation is available by default at `/docs` (Swagger UI
    - The **`prediction_log`** table maintains denormalized columns (`status`, `analyst_id`, `action_timestamp`) as a convenience cache representing the "current state", ensuring existing list/filter queries (`GET /predictions`) remain fast without joins.
 
 3. **Authentication & Authorization:**
-   - **None.** All endpoints currently have no authentication or header token requirements.
+   - Every endpoint except `GET /health` needs the header `X-API-Key: <key>` (the service's `API_KEY`). A missing or wrong key returns **HTTP 401**.
+   - The key is shared: it does not identify the analyst. `analyst_id` is supplied by the caller and is not verified.
 
 4. **Standard Error Formats:**
    - **HTTP 422 Unprocessable Entity** (FastAPI / Pydantic schema validation failures):
@@ -80,10 +80,10 @@ Interactive OpenAPI documentation is available by default at `/docs` (Swagger UI
 | Method | Path | Summary / Purpose | Auth |
 |---|---|---|---|
 | `GET` | [`/health`](#31-get-health) | Health check returning status, model ID, MLflow run ID, uptime, and timestamp | None |
-| `POST` | [`/predict`](#32-post-predict) | Scores a transaction, explains SHAP features, generates an LLM SAR brief, and logs to PostgreSQL | None |
-| `PATCH` | [`/predictions/{transaction_id}`](#33-patch-predictionstransaction_id) | Appends a new triage entry to `status_history` and updates current status cache in `prediction_log` | None |
-| `GET` | [`/predictions/{transaction_id}/history`](#34-get-predictionstransaction_idhistory) | Returns chronological audit timeline (`status_history` rows) for a transaction | None |
-| `GET` | [`/predictions`](#35-get-predictions) | Returns paginated, searchable prediction audit logs ordered by newest first | None |
+| `POST` | [`/predict`](#32-post-predict) | Scores a transaction, explains SHAP features, generates an LLM SAR brief, and logs to PostgreSQL | `X-API-Key` |
+| `PATCH` | [`/predictions/{transaction_id}`](#33-patch-predictionstransaction_id) | Appends a new triage entry to `status_history` and updates current status cache in `prediction_log` | `X-API-Key` |
+| `GET` | [`/predictions/{transaction_id}/history`](#34-get-predictionstransaction_idhistory) | Returns chronological audit timeline (`status_history` rows) for a transaction | `X-API-Key` |
+| `GET` | [`/predictions`](#35-get-predictions) | Returns paginated, searchable prediction audit logs ordered by newest first | `X-API-Key` |
 
 ---
 

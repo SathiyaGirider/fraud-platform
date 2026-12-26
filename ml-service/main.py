@@ -1,14 +1,33 @@
-from fastapi import FastAPI,HTTPException
+from fastapi import FastAPI,HTTPException,Request,Security
+from fastapi.security import APIKeyHeader
 from pydantic import BaseModel,Field
 from typing import Optional,List,Dict,Literal
 import time
 import json
 import logging
+import os
+import secrets
 from datetime import datetime,UTC
 from pipeline import predict_and_explain
 from database import log_prediction,init_db,SessionLocal,PredictionLog,StatusHistory
 from contextlib import asynccontextmanager
 logger=logging.getLogger(__name__)
+
+# .env is already loaded by the database import above
+API_KEY=os.environ.get("API_KEY")
+if not API_KEY:
+    raise RuntimeError("API_KEY is not set. Add it to .env or to the service's environment variables.")
+# Comma-separated browser origins, e.g. "http://localhost:3000". Empty means no browser access.
+ALLOWED_ORIGINS=[o.strip() for o in os.environ.get("ALLOWED_ORIGINS","").split(",") if o.strip()]
+
+api_key_header=APIKeyHeader(name="X-API-Key",auto_error=False)
+
+def require_api_key(request:Request,key:Optional[str]=Security(api_key_header)):
+    """Applied to the whole app, so new endpoints are protected by default. Only /health is open."""
+    if request.url.path=="/health":
+        return
+    if not key or not secrets.compare_digest(key.encode(),API_KEY.encode()):
+        raise HTTPException(status_code=401,detail="Missing or invalid API key")
 
 @asynccontextmanager
 async def lifespan(app:FastAPI):
@@ -19,14 +38,15 @@ async def lifespan(app:FastAPI):
 
 app=FastAPI(title='Fraud Intelligence Platform',
             description='Explainable fraud detection with SHAP narratives and compliance-mapped audit logging',
-            version="1.0.0",lifespan=lifespan,)
+            version="1.0.0",lifespan=lifespan,
+            dependencies=[Security(require_api_key)],)
 from fastapi.middleware.cors import CORSMiddleware
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # tighten to your actual frontend URL once deployed
+    allow_origins=ALLOWED_ORIGINS,
     allow_methods=["GET", "POST", "PATCH"],
-    allow_headers=["*"],
+    allow_headers=["Content-Type","X-API-Key"],
 )
 
 class TransactionRequest(BaseModel):

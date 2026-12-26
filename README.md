@@ -211,6 +211,8 @@ Set required environment variables in `.env`:
 
 ```
 GROQ_API_KEY=your_groq_api_key
+API_KEY=a_long_random_secret          # sent by callers in the X-API-Key header
+ALLOWED_ORIGINS=http://localhost:3000   # optional, browser front ends only
 DATABASE_URL=postgresql://user:password@localhost:5432/fraud_platform
 ```
 
