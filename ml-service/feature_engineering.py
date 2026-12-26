@@ -80,6 +80,19 @@ def add_card_features(df, card_freq_stats):
 #   joblib.dump(uid_stats, 'models/uid_stats.pkl')
 # ---------------------------------------------------------------------------
 
+def _uid_key(df):
+    """
+    card1_card2_addr1 key, shared by build and apply so the two always match.
+    A missing card2 arrives as None from the API but NaN from the CSVs;
+    to_numeric turns both into 'nan', the form used in uid_stats.pkl.
+    """
+    return (
+        df['card1'].astype(str) + '_' +
+        pd.to_numeric(df['card2'], errors='coerce').astype(float).astype(str) + '_' +
+        pd.to_numeric(df['addr1'], errors='coerce').fillna(-999).astype(str)
+    )
+
+
 def build_uid_stats(df_train):
     """
     Compute UID lookup maps from the training set.
@@ -87,11 +100,7 @@ def build_uid_stats(df_train):
     Call this once in your training notebook after splits are ready.
     """
     df = df_train.copy()
-    df['uid'] = (
-    df['card1'].astype(str) + '_' +
-    df['card2'].astype(str) + '_' +
-    pd.to_numeric(df['addr1'], errors='coerce').fillna(-999).astype(str)
-)
+    df['uid'] = _uid_key(df)
     return {
         'uid_count':       df.groupby('uid')['isFraud'].count(),
         'uid_amt_mean':    df.groupby('uid')['TransactionAmt'].mean(),
@@ -108,11 +117,7 @@ def apply_uid_features(df, uid_stats):
     uid_stats must come from build_uid_stats(df_train) or be loaded from pkl.
     """
     df = df.copy()
-    df['uid'] = (
-    df['card1'].astype(str) + '_' +
-    df['card2'].astype(str) + '_' +
-    pd.to_numeric(df['addr1'], errors='coerce').fillna(-999).astype(str)
-)
+    df['uid'] = _uid_key(df)
     gam = uid_stats['global_amt_mean']
     gas = uid_stats['global_amt_std']
 
