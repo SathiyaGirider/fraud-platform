@@ -12,7 +12,7 @@ import logging
 import os
 import secrets
 from datetime import datetime,UTC
-from pipeline import predict_and_explain,MODEL_VERSION,MLFLOW_RUN_ID
+from pipeline import predict_and_explain,MODEL_VERSION,MLFLOW_RUN_ID,preprocess_transaction
 from database import log_prediction,init_db,SessionLocal,PredictionLog,StatusHistory
 from contextlib import asynccontextmanager
 logger=logging.getLogger(__name__)
@@ -38,6 +38,11 @@ async def lifespan(app:FastAPI):
     # Startup
     init_db()
     print("Database initialized")
+    # pandas builds each lookup's search index on first use, and simultaneous first
+    # requests crash on a half-built one. This dummy transaction builds them all before
+    # any request is accepted. It is not scored or saved.
+    preprocess_transaction(TransactionRequest(
+        TransactionID=0,TransactionDT=0,TransactionAmt=1.0,ProductCD="W",card1=0).model_dump())
     yield
 
 app=FastAPI(title='Fraud Intelligence Platform',
