@@ -68,7 +68,6 @@ mlruns/
 # Windows junk
 desktop.ini
 
-.dockerignore
 
 #extra proj file
 ml-service/notebooks/06_proj.ipynb

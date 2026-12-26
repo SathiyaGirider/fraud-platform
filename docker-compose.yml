@@ -8,7 +8,7 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     ports:
-      - "5432:5432"
+      - "5433:5432"  # 5433 on this machine, so it does not clash with a local PostgreSQL
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
       interval: 5s
@@ -25,12 +25,9 @@ services:
       GROQ_API_KEY: ${GROQ_API_KEY}
       API_KEY: ${API_KEY}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
-      MODEL_VERSION: fraud_rf_v1
       PORT: 9999
     depends_on:
       db:
         condition: service_healthy
-    volumes:
-      - ./models:/app/models
 volumes:
   postgres_data:
