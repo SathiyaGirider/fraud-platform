@@ -1,0 +1,18 @@
+# Patterns start at this folder; **/ makes them match at any depth
+**/.env
+**/.env.*
+.git
+**/venv/
+**/__pycache__/
+**/*.pyc
+data/
+**/notebooks/
+**/*.ipynb
+**/mlruns/
+**/mlartifacts/
+**/mlflow.db
+notebook_artifacts/
+
+# Random Forest that XGBoost replaced
+models/fraud_model.pkl
+models/threshold.pkl

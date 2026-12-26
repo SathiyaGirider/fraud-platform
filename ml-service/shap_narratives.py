@@ -2,7 +2,10 @@
 # Day 16 final — covers full feat_cols list exactly as used in the pipeline
 
 from __future__ import annotations
-from typing import List, Dict
+import bisect
+import math
+import re
+from typing import Dict, List, Optional
 
 
 # ---------------------------------------------------------------------------
@@ -23,6 +26,19 @@ from typing import List, Dict
 # ---------------------------------------------------------------------------
 
 
+# FATF Recommendation 10 (text updated October 2025) covers both points below.
+# Recommendation 20 is deliberately not cited: it is the duty to report a suspicion,
+# and a model score is not a suspicion.
+_FATF_MONITORING = (
+    "Context: scrutinising transactions against what is known about the customer "
+    "is part of customer due diligence under FATF Recommendation 10."
+)
+_FATF_IDENTITY = (
+    "Context: identifying customers and verifying their identity is part of "
+    "customer due diligence under FATF Recommendation 10."
+)
+
+
 # ---------------------------------------------------------------------------
 # NARRATIVE_MAP — exact feature matches
 # ---------------------------------------------------------------------------
@@ -35,15 +51,9 @@ NARRATIVE_MAP: Dict[str, Dict[str, str]] = {
     'hour': {
         'category': 'Behavioral Timing',
         'text': (
-            "Transaction hour deviates from this card's historical pattern. "
-            "Temporal anomalies may support escalation consideration under "
-            "transaction monitoring frameworks."
+            "The time of the transaction influenced the score."
         ),
-        'fatf_ref': (
-            "Supports transaction-monitoring assessments that may contribute "
-            "to transaction-monitoring and risk-assessment activities associated with "
-            "FATF Recommendation 20"
-        ),
+        'fatf_ref': _FATF_MONITORING,
         'uk_ref': (
             "Relevant to ongoing monitoring under MLR 2017 Regulation 28(11) "
             "and FCA SYSC 6.3."
@@ -53,13 +63,9 @@ NARRATIVE_MAP: Dict[str, Dict[str, str]] = {
     'day_of_week': {
         'category': 'Behavioral Timing',
         'text': (
-            "Day-of-week pattern differs from this card's historical baseline, "
-            "contributing a contextual timing signal to the risk assessment."
+            "The day of the transaction influenced the score."
         ),
-        'fatf_ref': (
-            "Contextual indicator that may support transaction-monitoring "
-            "assessments associated with FATF Recommendation 20."
-        ),
+        'fatf_ref': _FATF_MONITORING,
         'uk_ref': (
             "Supports ongoing monitoring obligations under MLR 2017 "
             "Regulation 28(11)."
@@ -74,16 +80,10 @@ NARRATIVE_MAP: Dict[str, Dict[str, str]] = {
     'amount_to_card_mean': {
         'category': 'Transaction Amount Anomaly',
         'text': (
-    "Transaction amount significantly exceeds this card's historical "
-    "average. This deviation from established spending patterns may "
-    "warrant further analyst review."
+            "The amount compared with this card's average influenced the "
+            "score."
 ),
-        'fatf_ref': (
-            "Aligns with transaction monitoring expectations supporting FATF "
-            "Recommendation 20 transaction-monitoring considerations. Significant deviation "
-            "from established customer transaction patterns is a core typology "
-            "indicator in FATF guidance."
-        ),
+        'fatf_ref': _FATF_MONITORING,
         'uk_ref': (
             "Relevant to ongoing monitoring and analyst-review considerations under "
             "POCA 2002 and MLR 2017 Regulation 28, and FCA SYSC 6.3."
@@ -93,14 +93,9 @@ NARRATIVE_MAP: Dict[str, Dict[str, str]] = {
     'log_amount': {
         'category': 'Transaction Amount Anomaly',
         'text': (
-    "Transaction involves an unusually high amount relative to the "
-    "customer's historical profile. This anomaly may warrant further review."
+            "The transaction amount influenced the score."
 ),
-        'fatf_ref': (
-            "Supports risk assessments relevant to FATF Recommendation 20 "
-            "transaction-monitoring considerations. Transactions materially inconsistent with "
-            "known customer behaviour are a core typology indicator in FATF guidance."
-        ),
+        'fatf_ref': _FATF_MONITORING,
         'uk_ref': (
             "Relevant to ongoing monitoring and financial-crime risk management "
             "under POCA 2002 and MLR 2017 Regulation 28."
@@ -111,16 +106,9 @@ NARRATIVE_MAP: Dict[str, Dict[str, str]] = {
     'card1_amt_mean': {
         'category': 'Transaction Amount Anomaly',
         'text': (
-            "Transaction amount deviates significantly from the historical "
-            "average for this card. This deviation from established card "
-            "spending patterns may warrant further analyst review."
+            "The average past amount for this card influenced the score."
         ),
-        'fatf_ref': (
-            "Aligns with transaction monitoring expectations supporting FATF "
-            "Recommendation 20 transaction-monitoring considerations. Deviation from "
-            "established customer transaction patterns is a core typology "
-            "indicator in FATF guidance."
-        ),
+        'fatf_ref': _FATF_MONITORING,
         'uk_ref': (
             "Relevant to ongoing monitoring and analyst-review considerations under "
             "POCA 2002 and MLR 2017 Regulation 28, and FCA SYSC 6.3."
@@ -130,16 +118,10 @@ NARRATIVE_MAP: Dict[str, Dict[str, str]] = {
     'amt_to_card1_mean': {
         'category': 'Transaction Amount Anomaly',
         'text': (
-    "Transaction amount deviates significantly from the historical "
-    "average for this card. This deviation from established card "
-    "spending patterns may warrant further analyst review."
+            "The amount compared with this card's average influenced the "
+            "score."
 ),
-        'fatf_ref': (
-            "Aligns with transaction monitoring expectations supporting FATF "
-            "Recommendation 20 transaction-monitoring considerations. Deviation from "
-            "established customer transaction patterns is a core typology "
-            "indicator in FATF guidance."
-        ),
+        'fatf_ref': _FATF_MONITORING,
         'uk_ref': (
             "Relevant to ongoing monitoring and analyst-review considerations under "
             "POCA 2002 and MLR 2017 Regulation 28, and FCA SYSC 6.3."
@@ -153,16 +135,10 @@ NARRATIVE_MAP: Dict[str, Dict[str, str]] = {
     'uid_amt_mean': {
         'category': 'Transaction Amount Anomaly',
         'text': (
-            "The average transaction amount associated with this user ID differs "
-            "from broader transaction patterns. Elevated average transaction values "
-            "may contribute to the overall fraud risk assessment."
+            "The average past amount for this card and address influenced "
+            "the score."
         ),
-        'fatf_ref': (
-            "Supports transaction-monitoring assessments that may contribute "
-            "to transaction-monitoring and risk-assessment activities associated "
-            "with FATF Recommendation 20. Deviation from expected customer transaction "
-            "value patterns is a recognised anomaly indicator in transaction monitoring."
-        ),
+        'fatf_ref': _FATF_MONITORING,
         'uk_ref': (
             "Relevant to ongoing monitoring obligations under MLR 2017 "
             "Regulation 28 and FCA SYSC 6.3."
@@ -172,15 +148,10 @@ NARRATIVE_MAP: Dict[str, Dict[str, str]] = {
     'uid_amt_std': {
         'category': 'Transaction Amount Anomaly',
         'text': (
-            "The variability of transaction amounts associated with this user ID "
-            "contributes to the overall fraud risk assessment. Greater or lower "
-            "variability than expected may warrant additional analyst review."
+            "How much past amounts vary for this card and address influenced "
+            "the score."
         ),
-        'fatf_ref': (
-            "Supports transaction-monitoring assessments that may contribute "
-            "to transaction-monitoring and risk-assessment activities associated with "
-            "FATF Recommendation 20"
-        ),
+        'fatf_ref': _FATF_MONITORING,
         'uk_ref': (
             "Relevant to ongoing monitoring obligations under MLR 2017 "
             "Regulation 28."
@@ -190,17 +161,10 @@ NARRATIVE_MAP: Dict[str, Dict[str, str]] = {
     'uid_amt_zscore': {
         'category': 'Transaction Amount Anomaly',
         'text': (
-            "This transaction's amount is a significant statistical outlier "
-            "relative to the user ID's own historical distribution. A high "
-            "z-score indicates the amount is substantially above or below "
-            "what would be expected for this account."
+            "The amount compared with past amounts for this card and address "
+            "influenced the score."
         ),
-        'fatf_ref': (
-            "Aligns with transaction monitoring expectations supporting FATF "
-            "Recommendation 20 transaction-monitoring considerations. Statistical outliers "
-            "in customer transaction amounts are a core anomaly-detection "
-            "indicator."
-        ),
+        'fatf_ref': _FATF_MONITORING,
         'uk_ref': (
             "Relevant to ongoing monitoring and analyst-review considerations under "
             "POCA 2002 and MLR 2017 Regulation 28, and FCA SYSC 6.3."
@@ -212,19 +176,12 @@ NARRATIVE_MAP: Dict[str, Dict[str, str]] = {
     # -----------------------------------------------------------------------
 
     'uid_count': {
-        'category': 'Identity Association',
+        'category': 'Transaction History',
         'text': (
-            "The number of identities (cards, emails, or devices) associated with "
-            "this user ID contributes to the transaction's identity-association "
-            "risk assessment. Higher levels of linked identifiers may be consistent "
-            "with account sharing, synthetic identity patterns, or coordinated fraud activity."
+            "The number of past transactions on record for this card and "
+            "address influenced the score."
         ),
-        'fatf_ref': (
-            "Contributes to monitoring considerations associated with FATF "
-            "R.10 (Customer Due Diligence). Identity-linkage patterns are "
-            "recognised typology indicators associated with synthetic identity "
-            "fraud and account takeover in FATF guidance."
-        ),
+        'fatf_ref': _FATF_MONITORING,
        
         'uk_ref': (
             "Relevant to CDD and EDD obligations under MLR 2017 Regulations "
@@ -239,10 +196,7 @@ NARRATIVE_MAP: Dict[str, Dict[str, str]] = {
     'has_identity': {
         'category': 'Device / Network',
         'text': (
-            "This transaction either lacks associated device and network "
-            "identity attributes, or these attributes contribute to the overall "
-            "device-risk assessment. Limited device fingerprint information "
-            "may warrant additional analyst review."
+            "Whether a device type was recorded influenced the score."
         ),
         'fatf_ref': (
             "Provides contextual information regarding the availability of "
@@ -262,15 +216,10 @@ NARRATIVE_MAP: Dict[str, Dict[str, str]] = {
     'email_domain_mismatch': {
         'category': 'Identity Association',
         'text': (
-            "The purchaser's and recipient's email domains differ. Identity "
-            "attribute inconsistencies may indicate elevated account-takeover "
-            "or identity-verification risk."
+            "The comparison of purchaser and recipient email domains "
+            "influenced the score."
         ),
-        'fatf_ref': (
-            "Contributes to identity-verification and customer due diligence "
-            "considerations associated with FATF R.10. Identity inconsistencies "
-            "may warrant additional verification depending on transaction context."
-        ),
+        'fatf_ref': _FATF_IDENTITY,
         'uk_ref': (
             "Informs CDD and EDD obligations under MLR 2017 Regulations 28 "
             "and 33, and FCA SYSC 6.3."
@@ -280,15 +229,9 @@ NARRATIVE_MAP: Dict[str, Dict[str, str]] = {
     'purchaser_email_risk': {
         'category': 'Identity Association',
         'text': (
-            "Purchaser email domain is a free consumer account with limited "
-            "identity verification characteristics, indicating reduced "
-            "identity assurance."
+            "The purchaser's email provider influenced the score."
         ),
-        'fatf_ref': (
-            "Provides contextual information that may contribute to customer "
-            "identity-assurance and due-diligence assessments associated with "
-            "FATF R.10."
-        ),
+        'fatf_ref': _FATF_IDENTITY,
         'uk_ref': (
             "Relevant to CDD requirements under MLR 2017 Regulation 28 "
             "and FCA SYSC 6.3."
@@ -298,14 +241,10 @@ NARRATIVE_MAP: Dict[str, Dict[str, str]] = {
     'p_email_freq': {
         'category': 'Identity Association',
         'text': (
-            "Purchaser email domain has low historical frequency — potentially "
-            "a rare or recently registered domain. Low-frequency identity "
-            "attributes may indicate elevated due diligence considerations."
+            "How common the purchaser's email domain is influenced the "
+            "score."
         ),
-        'fatf_ref': (
-            "Provides contextual information that may contribute to identity-"
-            "verification and due-diligence assessments associated with FATF R.10."
-        ),
+        'fatf_ref': _FATF_IDENTITY,
         'uk_ref': (
             "Relevant to CDD obligations under MLR 2017 Regulation 28."
         ),
@@ -321,15 +260,9 @@ NARRATIVE_MAP: Dict[str, Dict[str, str]] = {
     'card2_freq': {
         'category': 'Card / Channel Signal',
         'text': (
-            "The issuing bank or card attribute associated with this card "
-            "is uncommon in the historical transaction population — a "
-            "contextual signal contributing to the overall risk profile."
+            "How common a masked card attribute is influenced the score."
         ),
-        'fatf_ref': (
-            "Provides contextual support for risk assessments within a FATF "
-            "R.20 transaction monitoring framework when combined with other "
-            "indicators."
-        ),
+        'fatf_ref': _FATF_MONITORING,
         'uk_ref': (
             "Relevant to ongoing transaction monitoring under MLR 2017 "
             "Regulation 28."
@@ -339,14 +272,9 @@ NARRATIVE_MAP: Dict[str, Dict[str, str]] = {
     'card3_freq': {
         'category': 'Card / Channel Signal',
         'text': (
-            "A card attribute associated with this transaction contributes "
-            "a contextual signal to the overall fraud risk assessment."
+            "How common a masked card attribute is influenced the score."
 ),
-        'fatf_ref': (
-            "Provides contextual support for risk assessments within a FATF "
-            "R.20 transaction monitoring framework when combined with other "
-            "indicators."
-        ),
+        'fatf_ref': _FATF_MONITORING,
         'uk_ref': (
             "Relevant to ongoing transaction monitoring under MLR 2017 "
             "Regulation 28."
@@ -356,14 +284,9 @@ NARRATIVE_MAP: Dict[str, Dict[str, str]] = {
     'card4_freq': {
         'category': 'Card / Channel Signal',
         'text': (
-            "Card network type is uncommon in the historical transaction "
-            "population — a contextual signal contributing to the risk profile."
+            "How common the card network is influenced the score."
         ),
-        'fatf_ref': (
-            "Provides contextual support for risk assessments within a FATF "
-            "R.20 transaction monitoring framework when combined with other "
-            "indicators."
-        ),
+        'fatf_ref': _FATF_MONITORING,
         'uk_ref': (
             "Relevant to ongoing transaction monitoring under MLR 2017 "
             "Regulation 28."
@@ -373,15 +296,9 @@ NARRATIVE_MAP: Dict[str, Dict[str, str]] = {
     'card5_freq': {
         'category': 'Card / Channel Signal',
         'text': (
-            "The card sub-type associated with this transaction differs from "
-            "broader transaction patterns, contributing a contextual card-level "
-            "risk signal."
+            "How common a masked card attribute is influenced the score."
         ),
-        'fatf_ref': (
-            "Provides contextual support for risk assessments within a FATF "
-            "R.20 transaction monitoring framework when combined with other "
-            "indicators."
-        ),
+        'fatf_ref': _FATF_MONITORING,
         'uk_ref': (
             "Relevant to ongoing transaction monitoring under MLR 2017 "
             "Regulation 28."
@@ -391,10 +308,8 @@ NARRATIVE_MAP: Dict[str, Dict[str, str]] = {
     'card6_freq': {
         'category': 'Card / Channel Signal',
         'text': (
-            "The card category (debit, credit, or prepaid) contributes a "
-            "contextual signal to the overall fraud risk assessment. Certain "
-            "payment instrument types may present distinct fraud and "
-            "financial-crime risk considerations."
+            "How common the card type (such as debit or credit) is "
+            "influenced the score."
 ),
         'fatf_ref': (
             "Provides contextual information regarding payment-instrument "
@@ -411,23 +326,15 @@ NARRATIVE_MAP: Dict[str, Dict[str, str]] = {
     # Product category dummies (prod_C/H/R/S/W)
     # IEEE-CIS ProductCD column one-hot encoded.
     # Exact product definitions are Vesta-proprietary.
-    # Framed as product-category risk signal — consistent with R.20 typology
-    # guidance on product-specific fraud patterns.
     # -----------------------------------------------------------------------
 
     'prod_C': {
         'category': 'Product / Merchant Category',
         'text': (
-            "Transaction belongs to a specific product category (C) that "
-            "carries a distinct risk profile in the historical fraud "
-            "distribution. Product category is a recognised stratification "
-            "variable in transaction monitoring frameworks."
+            "Whether the transaction is in product category C influenced the "
+            "score."
         ),
-        'fatf_ref': (
-            "Contributes to risk stratification supporting FATF R.20 "
-            "transaction monitoring. Product-category-specific fraud "
-            "patterns are a recognised typology dimension."
-        ),
+        'fatf_ref': _FATF_MONITORING,
         'uk_ref': (
             "Relevant to ongoing monitoring under MLR 2017 Regulation 28 "
             "and FCA SYSC 6.3."
@@ -437,13 +344,10 @@ NARRATIVE_MAP: Dict[str, Dict[str, str]] = {
     'prod_H': {
         'category': 'Product / Merchant Category',
         'text': (
-            "Transaction belongs to product category H — a category with "
-            "a distinct fraud risk profile in the historical distribution."
+            "Whether the transaction is in product category H influenced the "
+            "score."
         ),
-        'fatf_ref': (
-            "Contributes to risk stratification supporting FATF R.20 "
-            "transaction monitoring."
-        ),
+        'fatf_ref': _FATF_MONITORING,
         'uk_ref': (
             "Relevant to ongoing monitoring under MLR 2017 Regulation 28."
         ),
@@ -452,13 +356,10 @@ NARRATIVE_MAP: Dict[str, Dict[str, str]] = {
     'prod_R': {
         'category': 'Product / Merchant Category',
         'text': (
-            "Transaction belongs to product category R — a category with "
-            "a distinct fraud risk profile in the historical distribution."
+            "Whether the transaction is in product category R influenced the "
+            "score."
         ),
-        'fatf_ref': (
-            "Contributes to risk stratification supporting FATF R.20 "
-            "transaction monitoring."
-        ),
+        'fatf_ref': _FATF_MONITORING,
         'uk_ref': (
             "Relevant to ongoing monitoring under MLR 2017 Regulation 28."
         ),
@@ -467,13 +368,10 @@ NARRATIVE_MAP: Dict[str, Dict[str, str]] = {
     'prod_S': {
         'category': 'Product / Merchant Category',
         'text': (
-            "Transaction belongs to product category S — a category with "
-            "a distinct fraud risk profile in the historical distribution."
+            "Whether the transaction is in product category S influenced the "
+            "score."
         ),
-        'fatf_ref': (
-            "Contributes to risk stratification supporting FATF R.20 "
-            "transaction monitoring."
-        ),
+        'fatf_ref': _FATF_MONITORING,
         'uk_ref': (
             "Relevant to ongoing monitoring under MLR 2017 Regulation 28."
         ),
@@ -482,13 +380,10 @@ NARRATIVE_MAP: Dict[str, Dict[str, str]] = {
     'prod_W': {
         'category': 'Product / Merchant Category',
         'text': (
-            "Transaction belongs to product category W — a category with "
-            "a distinct fraud risk profile in the historical distribution."
+            "Whether the transaction is in product category W influenced the "
+            "score."
         ),
-        'fatf_ref': (
-            "Contributes to risk stratification supporting FATF R.20 "
-            "transaction monitoring."
-        ),
+        'fatf_ref': _FATF_MONITORING,
         'uk_ref': (
             "Relevant to ongoing monitoring under MLR 2017 Regulation 28."
         ),
@@ -501,8 +396,7 @@ NARRATIVE_MAP: Dict[str, Dict[str, str]] = {
     'is_mobile': {
         'category': 'Device / Network',
         'text': (
-            "Transaction initiated via a mobile device. Mobile channel access "
-            "patterns are monitored to support channel-specific risk assessments."
+            "Whether the device was a mobile influenced the score."
         ),
         'fatf_ref': (
             "Provides contextual information regarding the transaction access "
@@ -573,17 +467,11 @@ FAMILY_MAP: Dict[str, Dict[str, str]] = {
     'C': {
         'category': 'Identity Association',
         'text': (
-            "This signal relates to patterns of addresses or other entities "
-            "associated with this payment card. Identity-association patterns "
-            "may indicate elevated identity-linkage risk, informing ongoing "
-            "monitoring considerations associated with FATF Recommendation 10."
+            "Counts linked to this payment card, such as how many addresses "
+            "are associated with it, influenced the score. Their exact "
+            "meaning is masked by the data provider."
         ),
-        'fatf_ref': (
-            "Contributes to monitoring considerations associated with FATF "
-            "R.10 (Customer Due Diligence). Patterns involving linked "
-            "identities or addresses are recognised as identity-association "
-            "typology indicators in FATF guidance."
-        ),
+        'fatf_ref': _FATF_MONITORING,
         'uk_ref': (
             "Relevant to CDD and ongoing monitoring obligations under "
             "MLR 2017 Regulation 28."
@@ -595,18 +483,11 @@ FAMILY_MAP: Dict[str, Dict[str, str]] = {
     'D': {
         'category': 'Behavioral Timing',
         'text': (
-            "This signal reflects a time delta associated with this card or "
-            "account — such as the number of days since a previous transaction. "
-            "A deviation from the customer's established transaction frequency "
-            "pattern is a recognised anomaly indicator in transaction monitoring."
+            "Time gaps linked to this card or account, such as days since a "
+            "previous transaction, influenced the score. Their exact meaning "
+            "is masked by the data provider."
         ),
-        'fatf_ref': (
-            "Supports transaction-monitoring assessments that may contribute "
-            "to transaction-monitoring and risk-assessment activities associated "
-            "with FATF Recommendation 20. Deviations from established "
-            "behavioural recency patterns are a recognised anomaly-detection "
-            "indicator."
-        ),
+        'fatf_ref': _FATF_MONITORING,
         'uk_ref': (
             "Relevant to ongoing monitoring obligations under MLR 2017 "
             "Regulation 28(11) and FCA SYSC 6.3."
@@ -618,18 +499,11 @@ FAMILY_MAP: Dict[str, Dict[str, str]] = {
     'M': {
         'category': 'Attribute Consistency',
         'text': (
-            "This signal reflects a match or mismatch between identity "
-            "attributes associated with this transaction — such as names "
-            "on the card versus the billing address. Inconsistencies of "
-            "this type may indicate elevated identity verification risk "
-            "warranting further review."
+            "Match checks on this transaction, such as name against address, "
+            "influenced the score. The exact checks are masked by the data "
+            "provider."
         ),
-        'fatf_ref': (
-            "Contributes to monitoring considerations associated with FATF "
-            "R.10 (Customer Due Diligence). Attribute-consistency "
-            "discrepancies are cited as identity-risk indicators in FATF "
-            "typology guidance."
-        ),
+        'fatf_ref': _FATF_IDENTITY,
         'uk_ref': (
             "Relevant to CDD and EDD obligations under MLR 2017 "
             "Regulations 28 and 33."
@@ -641,11 +515,8 @@ FAMILY_MAP: Dict[str, Dict[str, str]] = {
     'id_': {
         'category': 'Device / Network',
         'text': (
-            "This signal relates to device or network identity attributes "
-            "associated with the transaction (e.g. browser, operating system, "
-            "or network fingerprint characteristics). These attributes "
-            "contribute contextual information to the overall channel-risk "
-            "assessment."
+            "Device or network details, such as browser or operating system, "
+            "influenced the score. Most are masked by the data provider."
         ),
         'fatf_ref': (
             "Provides contextual information regarding device and network "
@@ -662,16 +533,9 @@ FAMILY_MAP: Dict[str, Dict[str, str]] = {
     'addr': {
         'category': 'Geographic / Location Signal',
         'text': (
-            "This signal relates to the billing address region or country "
-            "associated with this card. Address-related inconsistencies or "
-            "geographic patterns may contribute to the overall fraud risk "
-            "assessment."
+            "The billing region or country influenced the score."
         ),
-        'fatf_ref': (
-            "Contributes to monitoring considerations associated with FATF "
-            "R.10 (Customer Due Diligence) in relation to address "
-            "verification, and geographic risk assessment under FATF R.1."
-        ),
+        'fatf_ref': _FATF_IDENTITY,
         'uk_ref': (
             "Relevant to CDD obligations under MLR 2017 Regulation 28 and "
             "geographic risk factors under Regulation 33."
@@ -682,15 +546,10 @@ FAMILY_MAP: Dict[str, Dict[str, str]] = {
     'dist': {
         'category': 'Geographic / Location Signal',
         'text': (
-            "This signal reflects a distance metric between addresses "
-            "associated with this transaction. An unusually large distance "
-            "may indicate a delivery or identity mismatch risk."
+            "A distance measure for this transaction influenced the score. "
+            "Its exact meaning is masked by the data provider."
         ),
-        'fatf_ref': (
-            "Contributes to monitoring considerations associated with FATF "
-            "R.10 (Customer Due Diligence), as geographic distance between "
-            "identity attributes is a recognised mismatch indicator."
-        ),
+        'fatf_ref': _FATF_IDENTITY,
         'uk_ref': (
             "Relevant to ongoing monitoring obligations under MLR 2017 "
             "Regulation 28."
@@ -750,6 +609,182 @@ def _resolve_narrative(feat: str) -> Dict[str, str]:
 
 
 # ---------------------------------------------------------------------------
+# Value-aware text: says what the feature value actually was
+# ---------------------------------------------------------------------------
+# SHAP gives the size of a feature's effect, not its value, so text chosen by
+# feature name alone can contradict the transaction. The map texts above are
+# neutral; these replace them whenever the feature values are supplied.
+
+def _share(v: float) -> str:
+    return 'less than 0.1%' if v < 0.001 else f'{v:.1%}'
+
+
+def _card_known(row: Dict[str, float]) -> bool:
+    """The two ratio features divide by the same average for a known card, but fall
+    back to different overall figures for a new one, so they differ only then."""
+    a, b = row.get('amount_to_card_mean'), row.get('amt_to_card1_mean')
+    return a is None or b is None or math.isclose(a, b, rel_tol=1e-4)
+
+
+def _ratio_text(r: float, known: bool) -> str:
+    base = ("this card's average past amount" if known else
+            "a typical amount for all cards (this card has no past transactions on record)")
+    if r >= 1.05:
+        return f"The amount is {r:.1f} times {base}."
+    if r <= 0.95:
+        pct = 'less than 1%' if r < 0.01 else f'{r:.0%}'
+        return f"The amount is {pct} of {base}."
+    return f"The amount is close to {base}."
+
+
+def _freq_text(what: str, v: float) -> str:
+    if v == 0:
+        return f"{what} is missing or was not seen in past transactions."
+    return f"{what} appears in {_share(v)} of past transactions that record it."
+
+
+def _compare(v: float, quantiles, scope: str) -> str:
+    """Where v sits among past values. quantiles: evenly spaced, from value_ranges.pkl."""
+    last = len(quantiles) - 1
+    below = bisect.bisect_left(quantiles, v) / last          # share strictly lower
+    above = 1 - (bisect.bisect_right(quantiles, v) - 1) / last  # share strictly higher
+    below, above = min(max(below, 0), 1), min(max(above, 0), 1)
+    side, share = ('higher', below) if below >= above else ('lower', above)
+    if share < 0.6:
+        return "a typical value"
+    # Floor, so the text never overstates; 99% is the most it will claim
+    return f"{side} than {min(int(share * 100), 99)}% of past transactions{scope}"
+
+
+# What the data provider does say about each masked group
+_MASKED_KIND = {
+    'C': 'a count linked to this payment card',
+    'D': 'a time gap linked to this card or account',
+    'dist': 'a distance measure',
+    'id_': 'an identity or device measure',
+}
+_GROUP_INTRO = {
+    'C': 'Counts linked to this payment card',
+    'D': 'Time gaps linked to this card or account',
+    'dist': 'Distance measures',
+    'id_': 'Identity or device measures',
+}
+_ID_FREQ_NAMES = {'id_30_freq': "The operating system", 'id_31_freq': "The browser",
+                  'id_33_freq': "The screen size"}
+
+
+def _masked_text(feat: str, v: float, ranges: Optional[dict]) -> Optional[str]:
+    """Value of a masked column: what is known about it, without guessing its meaning."""
+    if re.fullmatch(r'M\d', feat):
+        if feat == 'M4':
+            return None  # never encoded (always -1), so its value says nothing
+        result = {1: 'returned true', 0: 'returned false'}.get(v, 'was not recorded')
+        return f"{feat}, a match check on this transaction, {result}."
+    if feat in ('addr1', 'addr2'):
+        what = 'region' if feat == 'addr1' else 'country'
+        return (f"The billing {what} was not recorded." if v == -999 else
+                f"The billing {what} code is {v:.0f}.")
+    if feat.startswith('id_') and feat.endswith('_freq'):
+        return _freq_text(_ID_FREQ_NAMES.get(feat, f"The value of {feat[:5]}, an identity or device attribute,"), v)
+    kind = _MASKED_KIND.get(re.match(r'id_|dist|[A-Z]|', feat).group())
+    if kind is None:
+        return None
+    if v == -999:
+        return f"{feat}, {kind}, was not recorded."
+    if not ranges or feat not in ranges:
+        return None
+    scope = '' if feat[0] == 'C' else ' that record it'
+    value = f"{v:,.2f}".rstrip('0').rstrip('.')
+    return f"{feat}, {kind}, is {value}, {_compare(v, ranges[feat], scope)}."
+
+
+def _value_text(feat: str, row: Dict[str, float], ranges: Optional[dict] = None) -> Optional[str]:
+    """Sentence stating the feature's value, or None to keep the neutral map text."""
+    v = float(row[feat])
+    no_history = row.get('uid_count') == 0
+
+    if feat == 'hour':
+        return (f"The transaction falls in hour {v:.0f} (0 to 23) of the data's daily cycle; "
+                "the local time is unknown.")
+    if feat == 'day_of_week':
+        return (f"The transaction falls on day {v:.0f} (0 to 6) of the data's weekly cycle; "
+                "the actual weekday is unknown.")
+    if feat in ('amount_to_card_mean', 'amt_to_card1_mean'):
+        return _ratio_text(v, _card_known(row))
+    if feat == 'log_amount':
+        return f"The transaction amount is {math.expm1(v):,.2f}."
+    if feat == 'card1_amt_mean':
+        if not _card_known(row):
+            return "This card has no past transactions on record."
+        return f"The average past amount for this card is {v:,.2f}."
+    if feat == 'uid_count':
+        if v == 0:
+            return "No past transactions are on record for this card and address."
+        noun = 'transaction is' if v == 1 else 'transactions are'
+        return f"{v:,.0f} past {noun} on record for this card and address."
+    if feat in ('uid_amt_mean', 'uid_amt_std', 'uid_amt_zscore') and no_history:
+        return ("No past transactions are on record for this card and address, so its amount "
+                "is compared with the overall average.")
+    if feat == 'uid_amt_mean':
+        return f"The average past amount for this card and address is {v:,.2f}."
+    if feat == 'uid_amt_std':
+        return f"Past amounts for this card and address have a standard deviation of {v:,.2f}."
+    if feat == 'uid_amt_zscore':
+        side = 'above' if v > 0 else 'below'
+        if row.get('uid_amt_std') == 0:  # no spread on record: the feature is a plain difference
+            if abs(v) < 0.005:
+                return "The amount equals the average for this card and address."
+            return f"The amount is {abs(v):,.2f} {side} the average for this card and address."
+        if abs(v) < 1:
+            return "The amount is within the usual range for this card and address."
+        return (f"The amount is {abs(v):.1f} standard deviations {side} the average "
+                "for this card and address.")
+    if feat == 'has_identity':
+        return "A device type was recorded." if v else "No device type was recorded."
+    if feat == 'is_mobile':
+        return ("The transaction was made from a mobile device." if v else
+                "The device is not recorded as a mobile.")
+    if feat == 'email_domain_mismatch':
+        return ("The purchaser and recipient email domains differ, or only one was provided." if v else
+                "The purchaser and recipient email domains are the same, or neither was provided.")
+    if feat == 'purchaser_email_risk':
+        return ("The purchaser's email is with Gmail, Yahoo, Hotmail or anonymous.com." if v else
+                "The purchaser's email is missing, or is not with Gmail, Yahoo, Hotmail or anonymous.com.")
+    if feat == 'p_email_freq':
+        return _freq_text("The purchaser's email domain", v)
+    if feat == 'card4_freq':
+        return _freq_text("The card network", v)
+    if feat == 'card6_freq':
+        return _freq_text("The card type (such as debit or credit)", v)
+    if feat in ('card2_freq', 'card3_freq', 'card5_freq'):
+        return _freq_text("A masked attribute of this card", v)
+    if feat.startswith('prod_'):
+        return f"The transaction is {'' if v else 'not '}in product category {feat[5:]}."
+    return _masked_text(feat, v, ranges)
+
+
+def combine_facts(features: List[Dict]) -> List[str]:
+    """
+    Sentences for a ranked feature list, without repetition: masked values of one kind
+    share a sentence ("Counts linked to this payment card: C1 is 16, higher than 95% of past
+    transactions; C6 is 8, higher than 93%.").
+    """
+    groups: Dict[str, List[str]] = {}
+    for f in features:
+        m = re.match(r"((C|D|dist|id_)\d+), .*?, is ([-\d,.]+), (?:a (typical) value|((?:higher|lower) than \d+%)(.*)\.$)",
+                     f['narrative'])
+        if m:
+            code, kind, value, typical, share, scope = m.groups()
+            items = groups.setdefault(kind, [])
+            # Say what the percentage is of once per sentence
+            scope = '' if typical or any('%' in i for i in items) else scope
+            items.append(f"{code} is {value}, {'a typical value' if typical else share + scope}")
+        else:
+            groups.setdefault(f['narrative'], [])
+    return [f"{_GROUP_INTRO[k]}: {'; '.join(items)}." if items else k for k, items in groups.items()]
+
+
+# ---------------------------------------------------------------------------
 # Risk tier
 # ---------------------------------------------------------------------------
 
@@ -775,14 +810,16 @@ def get_fraud_risk_tier(fraud_prob: float, threshold: float = 0.17) -> dict:
         fraud_prob : model output probability (0.0–1.0)
         threshold  : classification threshold from threshold.pkl (default 0.17)
     """
-    if fraud_prob >= 0.75:
+    # max() keeps every score below the threshold at LOW RISK, even if a
+    # retrained model's threshold is above a fixed tier cut-off.
+    if fraud_prob >= max(0.75, threshold):
         return {
             'tier':       'HIGH RISK',
             'action':     'ESCALATE — Enhanced analyst investigation required. '
                           'Review transaction context and supporting evidence.',
             'color_code': 'RED',
         }
-    elif fraud_prob >= 0.40:
+    elif fraud_prob >= max(0.40, threshold):
         return {
             'tier':       'ELEVATED RISK',
             'action':     'REVIEW — Analyst assessment required. '
@@ -812,7 +849,9 @@ def get_fraud_risk_tier(fraud_prob: float, threshold: float = 0.17) -> dict:
 def get_shap_narratives(
     shap_values_row: list,
     feature_names: list,
-    top_n: int = 5
+    top_n: int = 5,
+    feature_values: Optional[list] = None,
+    value_ranges: Optional[dict] = None,
 ) -> List[Dict]:
     """
     Extract top SHAP contributors and translate to compliance-annotated narratives.
@@ -821,6 +860,7 @@ def get_shap_narratives(
         feature, category, shap_value, direction,
         narrative, fatf_ref, uk_ref, abs_impact
     """
+    row = dict(zip(feature_names, feature_values)) if feature_values is not None else None
     impacts = []
     for i, feat in enumerate(feature_names):
         val     = float(shap_values_row[i])
@@ -830,7 +870,7 @@ def get_shap_narratives(
             'category':   mapping['category'],
             'shap_value': round(val, 5),
             'direction':  'increases fraud risk' if val > 0 else 'reduces fraud risk',
-            'narrative':  mapping['text'],
+            'narrative':  (_value_text(feat, row, value_ranges) if row else None) or mapping['text'],
             'fatf_ref':   mapping['fatf_ref'],
             'uk_ref':     mapping['uk_ref'],
             'abs_impact': abs(val),
@@ -850,6 +890,8 @@ def build_shap_dict(
     shap_values_row: list,
     feature_names: list,
     threshold: float = 0.17,
+    feature_values: Optional[list] = None,
+    value_ranges: Optional[dict] = None,
 ) -> dict:
     """
     Authoritative SHAP explanation artefact for one transaction.
@@ -864,15 +906,21 @@ def build_shap_dict(
         threshold       : classification threshold from threshold.pkl (default 0.17).
                           Passed into get_fraud_risk_tier() so the tier ladder bottom
                           boundary stays consistent with the binary fraud decision.
+        feature_values  : the model's input row, same order as feature_names. Lets the
+                          text state real values; without it the text stays neutral.
+        value_ranges    : value_ranges.pkl, to compare masked values with past transactions
 
     Keys returned:
         transaction_id : str
         fraud_score    : float
         risk_tier      : dict  (tier, action, color_code)
         risk_themes    : list[str]  unique positive-SHAP categories in rank order
+        amount         : float or None  transaction amount
         top_features   : list[dict] → see get_shap_narratives()
     """
-    top_features = get_shap_narratives(shap_values_row, feature_names, top_n=5)
+    top_features = get_shap_narratives(shap_values_row, feature_names, top_n=5,
+                                       feature_values=feature_values,
+                                       value_ranges=value_ranges)
     risk_themes  = list(dict.fromkeys(
         f['category'] for f in top_features if f['shap_value'] > 0
     ))
@@ -882,6 +930,8 @@ def build_shap_dict(
         'fraud_score':    round(float(fraud_prob), 4),
         'risk_tier':      get_fraud_risk_tier(fraud_prob, threshold=threshold),
         'risk_themes':    risk_themes,
+        'amount':         (math.expm1(dict(zip(feature_names, feature_values))['log_amount'])
+                           if feature_values is not None else None),
         'top_features':   top_features,
     }
 
@@ -948,7 +998,7 @@ if __name__ == '__main__':
         'id_12_freq':     'Device / Network',
         'card1_amt_mean': 'Transaction Amount Anomaly',
         'card6_freq':     'Card / Channel Signal',
-        'uid_count':      'Identity Association',
+        'uid_count':      'Transaction History',
         'prod_W':         'Product / Merchant Category',
         'has_identity':   'Device / Network',
         'uid_amt_zscore': 'Transaction Amount Anomaly',

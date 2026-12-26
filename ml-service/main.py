@@ -1,22 +1,72 @@
-from fastapi import FastAPI,HTTPException
-from pydantic import BaseModel,Field
+from fastapi import FastAPI,HTTPException,Query,Request,Security
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from fastapi.security import APIKeyHeader
+from pydantic import BaseModel,Field,field_validator
+from pydantic_core import PydanticCustomError
 from typing import Optional,List,Dict,Literal
 import time
 import json
+import logging
+import os
+import secrets
 from datetime import datetime,UTC
-from pipeline import predict_and_explain
-from database import log_prediction,init_db,SessionLocal,PredictionLog
+from pipeline import predict_and_explain,MODEL_VERSION,MLFLOW_RUN_ID,preprocess_transaction
+from database import log_prediction,init_db,SessionLocal,PredictionLog,StatusHistory
 from contextlib import asynccontextmanager
+logger=logging.getLogger(__name__)
+
+# .env is already loaded by the database import above
+API_KEY=os.environ.get("API_KEY")
+if not API_KEY:
+    raise RuntimeError("API_KEY is not set. Add it to .env or to the service's environment variables.")
+# Comma-separated browser origins, e.g. "http://localhost:3000". Empty means no browser access.
+ALLOWED_ORIGINS=[o.strip() for o in os.environ.get("ALLOWED_ORIGINS","").split(",") if o.strip()]
+
+api_key_header=APIKeyHeader(name="X-API-Key",auto_error=False)
+
+def require_api_key(request:Request,key:Optional[str]=Security(api_key_header)):
+    """Applied to the whole app, so new endpoints are protected by default. Only /health is open."""
+    if request.url.path=="/health":
+        return
+    if not key or not secrets.compare_digest(key.encode(),API_KEY.encode()):
+        raise HTTPException(status_code=401,detail="Missing or invalid API key")
+
 @asynccontextmanager
 async def lifespan(app:FastAPI):
     # Startup
     init_db()
     print("Database initialized")
+    # pandas builds each lookup's search index on first use, and simultaneous first
+    # requests crash on a half-built one. This dummy transaction builds them all before
+    # any request is accepted. It is not scored or saved.
+    preprocess_transaction(TransactionRequest(
+        TransactionID=0,TransactionDT=0,TransactionAmt=1.0,ProductCD="W",card1=0).model_dump())
     yield
 
 app=FastAPI(title='Fraud Intelligence Platform',
             description='Explainable fraud detection with SHAP narratives and compliance-mapped audit logging',
-            version="1.0.0",lifespan=lifespan,)
+            version="1.0.0",lifespan=lifespan,
+            dependencies=[Security(require_api_key)],)
+from fastapi.middleware.cors import CORSMiddleware
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=ALLOWED_ORIGINS,
+    allow_methods=["GET", "POST", "PATCH"],
+    allow_headers=["Content-Type","X-API-Key"],
+)
+
+@app.exception_handler(RequestValidationError)
+def validation_error(request:Request,exc:RequestValidationError):
+    # The 422 body repeats the bad input. Infinity is not valid JSON, so send it as text.
+    errors=json.loads(json.dumps(jsonable_encoder(exc.errors())),parse_constant=str)
+    return JSONResponse(status_code=422,content={"detail":errors})
+
+# Far above any real value (the largest in the dataset is about 16 million), but small
+# enough that the engineered features still fit in the model's float32 input.
+MAX_NUMBER=1e15
 
 class TransactionRequest(BaseModel):
     # Required core
@@ -134,6 +184,13 @@ class TransactionRequest(BaseModel):
 
     generate_narrative: bool = True
 
+    @field_validator("*")
+    @classmethod
+    def number_in_range(cls,v):
+        if isinstance(v,(int,float)) and abs(v)>MAX_NUMBER:
+            raise PydanticCustomError("number_out_of_range","Number is infinite or too large")
+        return v
+
 class FeatureContribution(BaseModel):
     feature: str
     shap_value: float
@@ -170,8 +227,9 @@ class PredictionResponse(BaseModel):
     pipeline_latency_ms:float
 
 class AnalystAction(BaseModel):
-    status: Literal["confirmed_fraud", "false_positive", "escalated"]
+    status: Literal["pending", "confirmed_fraud", "false_positive", "escalated"]
     analyst_id: str
+    note: Optional[str] = None
 
 startup_time=datetime.now(UTC)
 
@@ -179,9 +237,9 @@ startup_time=datetime.now(UTC)
 def health():
     return{
         "status":"healthy",
-        "model_version":"fraud_rf_ieee",
-        "mlflow_run_id":"77a03c013a734d1097ae7a4131fc519b",
-        "uptime_seconds":(datetime.now(UTC)-startup_time).seconds,
+        "model_version":MODEL_VERSION,
+        "mlflow_run_id":MLFLOW_RUN_ID,
+        "uptime_seconds":int((datetime.now(UTC)-startup_time).total_seconds()),
         "timestamp":datetime.now(UTC).isoformat()
     }
 
@@ -195,19 +253,66 @@ def predict(request:TransactionRequest):
     try:
         result=predict_and_explain(txn,generate_narrative=generate_narrative)
     
-    except Exception as e:
-        raise HTTPException(status_code=500,detail=str(e))
+    except Exception:
+        # Details go to the server log only; the caller gets a generic message.
+        logger.exception("Prediction failed for transaction %s",request.TransactionID)
+        raise HTTPException(status_code=500,detail="Prediction failed. Please try again.")
     
     try:
-        log_prediction(result)
-    except Exception as e:
-        print(f"Audit log failed: {e}")
+        log_prediction(result,txn)
+    except Exception:
+        # No record, no decision: an unlogged score would break the audit trail.
+        logger.exception("Audit log write failed")
+        raise HTTPException(status_code=503,detail="Prediction could not be recorded. Please try again.")
     
     return result
 
 
 @app.patch("/predictions/{transaction_id}")
 def update_prediction_status(transaction_id: str, action: AnalystAction):
+    db = SessionLocal()
+    try:
+        # A transaction scored more than once has several rows; the decision applies to all of them
+        records = db.query(PredictionLog).filter(
+            PredictionLog.transaction_id == transaction_id
+        ).all()
+
+        if not records:
+            raise HTTPException(status_code=404, detail="Transaction not found")
+
+        now = datetime.now(UTC)
+
+        # 1. Append new entry into append-only status_history table (source of truth)
+        history_entry = StatusHistory(
+            transaction_id=transaction_id,
+            status=action.status,
+            analyst_id=action.analyst_id,
+            timestamp=now,
+            note=action.note,
+        )
+        db.add(history_entry)
+
+        # 2. Update denormalized cache on every PredictionLog row for fast queries
+        for record in records:
+            record.status = action.status
+            record.analyst_id = action.analyst_id
+            record.action_timestamp = now
+
+        db.commit()
+
+        return {
+            "transaction_id": transaction_id,
+            "status": action.status,
+            "analyst_id": action.analyst_id,
+            "action_timestamp": now.isoformat(),
+            "note": action.note,
+        }
+    finally:
+        db.close()
+
+
+@app.get("/predictions/{transaction_id}/history")
+def get_prediction_history(transaction_id: str):
     db = SessionLocal()
     try:
         record = db.query(PredictionLog).filter(
@@ -217,27 +322,33 @@ def update_prediction_status(transaction_id: str, action: AnalystAction):
         if not record:
             raise HTTPException(status_code=404, detail="Transaction not found")
 
-        record.status = action.status
-        record.analyst_id = action.analyst_id
-        record.action_timestamp = datetime.now(UTC)
+        # Ordered chronologically (oldest first) for timeline rendering
+        rows = (
+            db.query(StatusHistory)
+            .filter(StatusHistory.transaction_id == transaction_id)
+            .order_by(StatusHistory.timestamp.asc(), StatusHistory.id.asc())
+            .all()
+        )
 
-        db.commit()
-        db.refresh(record)
-
-        return {
-            "transaction_id": record.transaction_id,
-            "status": record.status,
-            "analyst_id": record.analyst_id,
-            "action_timestamp": record.action_timestamp.isoformat(),
-        }
+        return [
+            {
+                "id": r.id,
+                "transaction_id": r.transaction_id,
+                "status": r.status,
+                "analyst_id": r.analyst_id,
+                "timestamp": r.timestamp.isoformat(),
+                "note": r.note,
+            }
+            for r in rows
+        ]
     finally:
         db.close()
 
 
 @app.get("/predictions")
 def get_predictions(
-    limit: int = 20,
-    offset: int = 0,
+    limit: int = Query(20, ge=1, le=100),
+    offset: int = Query(0, ge=0),
     status: Optional[str] = None,
     transaction_id: Optional[str] = None,
 ):
