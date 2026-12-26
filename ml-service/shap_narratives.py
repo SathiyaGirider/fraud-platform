@@ -824,14 +824,16 @@ def get_fraud_risk_tier(fraud_prob: float, threshold: float = 0.17) -> dict:
         fraud_prob : model output probability (0.0–1.0)
         threshold  : classification threshold from threshold.pkl (default 0.17)
     """
-    if fraud_prob >= 0.75:
+    # max() keeps every score below the threshold at LOW RISK, even if a
+    # retrained model's threshold is above a fixed tier cut-off.
+    if fraud_prob >= max(0.75, threshold):
         return {
             'tier':       'HIGH RISK',
             'action':     'ESCALATE — Enhanced analyst investigation required. '
                           'Review transaction context and supporting evidence.',
             'color_code': 'RED',
         }
-    elif fraud_prob >= 0.40:
+    elif fraud_prob >= max(0.40, threshold):
         return {
             'tier':       'ELEVATED RISK',
             'action':     'REVIEW — Analyst assessment required. '
