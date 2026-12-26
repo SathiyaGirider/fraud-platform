@@ -18,14 +18,10 @@ def add_time_features(df):
 # card1_mean lookup: computed from train, applied to any df
 # ---------------------------------------------------------------------------
 
-def add_amount_features(df, df_train=None):
+def add_amount_features(df, card1_amt_mean, global_median):
     df = df.copy()
     df['log_amount'] = np.log1p(df['TransactionAmt'])
-    source = df_train if df_train is not None else df
-    card_mean = source.groupby('card1')['TransactionAmt'].mean().rename('card1_mean')
-    fallback = source['TransactionAmt'].median()
-    df = df.merge(card_mean, on='card1', how='left')
-    df['card1_mean'] = df['card1_mean'].fillna(fallback)
+    df['card1_mean'] = df['card1'].map(card1_amt_mean).fillna(global_median)
     df['amount_to_card_mean'] = df['TransactionAmt'] / (df['card1_mean'] + 1e-8)
     df.drop(columns='card1_mean', inplace=True)
     return df
@@ -36,16 +32,14 @@ def add_amount_features(df, df_train=None):
 # p_email_freq: frequency encoding computed from train
 # ---------------------------------------------------------------------------
 
-def add_email_features(df, df_train=None):
+def add_email_features(df, p_email_freq):
     df = df.copy()
     df['email_domain_mismatch'] = (
         df['P_emaildomain'].fillna('unknown') != df['R_emaildomain'].fillna('unknown')
     ).astype(int)
     high_risk_domains = ['gmail.com', 'yahoo.com', 'hotmail.com', 'anonymous.com']
     df['purchaser_email_risk'] = df['P_emaildomain'].isin(high_risk_domains).astype(int)
-    source = df_train if df_train is not None else df
-    p_freq = source['P_emaildomain'].value_counts(normalize=True)
-    df['p_email_freq'] = df['P_emaildomain'].map(p_freq).fillna(0)
+    df['p_email_freq'] = df['P_emaildomain'].map(p_email_freq).fillna(0)
     return df
 
 
@@ -64,16 +58,11 @@ def add_device_features(df):
 # Card features — frequency encoding from train
 # ---------------------------------------------------------------------------
 
-def add_card_features(df, df_train=None):
+def add_card_features(df, card_freq_stats):
     df = df.copy()
-    source = df_train if df_train is not None else df
-    # card4 = network (visa/mc), card6 = type (debit/credit/prepaid)
-    # card2, card3, card5 = additional metadata — frequency encoded
-    for col in ['card2', 'card3', 'card4', 'card5', 'card6']:
-        freq = source[col].value_counts(normalize=True)
+    for col, freq in card_freq_stats.items():
         df[f'{col}_freq'] = df[col].map(freq).fillna(0)
     return df
-
 
 # ---------------------------------------------------------------------------
 # UID features — TWO variants:
@@ -99,10 +88,10 @@ def build_uid_stats(df_train):
     """
     df = df_train.copy()
     df['uid'] = (
-        df['card1'].astype(str) + '_' +
-        df['card2'].astype(str) + '_' +
-        df['addr1'].astype(str)
-    )
+    df['card1'].astype(str) + '_' +
+    df['card2'].astype(str) + '_' +
+    pd.to_numeric(df['addr1'], errors='coerce').fillna(-999).astype(str)
+)
     return {
         'uid_count':       df.groupby('uid')['isFraud'].count(),
         'uid_amt_mean':    df.groupby('uid')['TransactionAmt'].mean(),
@@ -120,10 +109,10 @@ def apply_uid_features(df, uid_stats):
     """
     df = df.copy()
     df['uid'] = (
-        df['card1'].astype(str) + '_' +
-        df['card2'].astype(str) + '_' +
-        df['addr1'].astype(str)
-    )
+    df['card1'].astype(str) + '_' +
+    df['card2'].astype(str) + '_' +
+    pd.to_numeric(df['addr1'], errors='coerce').fillna(-999).astype(str)
+)
     gam = uid_stats['global_amt_mean']
     gas = uid_stats['global_amt_std']
 

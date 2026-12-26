@@ -5,7 +5,7 @@ import time
 import json
 from datetime import datetime,UTC
 from pipeline import predict_and_explain
-from database import log_prediction,init_db,SessionLocal,PredictionLog
+from database import log_prediction,init_db,SessionLocal,PredictionLog,StatusHistory
 from contextlib import asynccontextmanager
 @asynccontextmanager
 async def lifespan(app:FastAPI):
@@ -17,6 +17,14 @@ async def lifespan(app:FastAPI):
 app=FastAPI(title='Fraud Intelligence Platform',
             description='Explainable fraud detection with SHAP narratives and compliance-mapped audit logging',
             version="1.0.0",lifespan=lifespan,)
+from fastapi.middleware.cors import CORSMiddleware
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],  # tighten to your actual frontend URL once deployed
+    allow_methods=["GET", "POST", "PATCH"],
+    allow_headers=["*"],
+)
 
 class TransactionRequest(BaseModel):
     # Required core
@@ -170,8 +178,9 @@ class PredictionResponse(BaseModel):
     pipeline_latency_ms:float
 
 class AnalystAction(BaseModel):
-    status: Literal["confirmed_fraud", "false_positive", "escalated"]
+    status: Literal["pending", "confirmed_fraud", "false_positive", "escalated"]
     analyst_id: str
+    note: Optional[str] = None
 
 startup_time=datetime.now(UTC)
 
@@ -217,9 +226,22 @@ def update_prediction_status(transaction_id: str, action: AnalystAction):
         if not record:
             raise HTTPException(status_code=404, detail="Transaction not found")
 
+        now = datetime.now(UTC)
+
+        # 1. Append new entry into append-only status_history table (source of truth)
+        history_entry = StatusHistory(
+            transaction_id=transaction_id,
+            status=action.status,
+            analyst_id=action.analyst_id,
+            timestamp=now,
+            note=action.note,
+        )
+        db.add(history_entry)
+
+        # 2. Update denormalized cache on PredictionLog row for fast queries
         record.status = action.status
         record.analyst_id = action.analyst_id
-        record.action_timestamp = datetime.now(UTC)
+        record.action_timestamp = now
 
         db.commit()
         db.refresh(record)
@@ -229,7 +251,42 @@ def update_prediction_status(transaction_id: str, action: AnalystAction):
             "status": record.status,
             "analyst_id": record.analyst_id,
             "action_timestamp": record.action_timestamp.isoformat(),
+            "note": action.note,
         }
+    finally:
+        db.close()
+
+
+@app.get("/predictions/{transaction_id}/history")
+def get_prediction_history(transaction_id: str):
+    db = SessionLocal()
+    try:
+        record = db.query(PredictionLog).filter(
+            PredictionLog.transaction_id == transaction_id
+        ).first()
+
+        if not record:
+            raise HTTPException(status_code=404, detail="Transaction not found")
+
+        # Ordered chronologically (oldest first) for timeline rendering
+        rows = (
+            db.query(StatusHistory)
+            .filter(StatusHistory.transaction_id == transaction_id)
+            .order_by(StatusHistory.timestamp.asc(), StatusHistory.id.asc())
+            .all()
+        )
+
+        return [
+            {
+                "id": r.id,
+                "transaction_id": r.transaction_id,
+                "status": r.status,
+                "analyst_id": r.analyst_id,
+                "timestamp": r.timestamp.isoformat(),
+                "note": r.note,
+            }
+            for r in rows
+        ]
     finally:
         db.close()
 

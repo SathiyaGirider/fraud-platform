@@ -2,6 +2,7 @@ from sqlalchemy import create_engine,Column,String,Float,Boolean,Integer,DateTim
 from sqlalchemy.orm import DeclarativeBase,Mapped,mapped_column,sessionmaker
 import os
 import json
+from typing import Optional
 from dotenv import load_dotenv
 from datetime import datetime,UTC
 load_dotenv()
@@ -39,6 +40,22 @@ class PredictionLog(Base):
     status: Mapped[str]=mapped_column(String(20), default="pending", server_default="pending", nullable=False)
     analyst_id: Mapped[str]=mapped_column(String(50), nullable=True)
     action_timestamp: Mapped[datetime]=mapped_column(DateTime, nullable=True)
+
+
+class StatusHistory(Base):
+    """
+    Append-only audit trail for analyst status updates and notes.
+    Every update (including reopening to pending) is recorded as a new row.
+    The status_history table is the authoritative source of truth.
+    """
+    __tablename__ = "status_history"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    transaction_id: Mapped[str] = mapped_column(String(50), nullable=False, index=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False)
+    analyst_id: Mapped[str] = mapped_column(String(50), nullable=False)
+    timestamp: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC), nullable=False, index=True)
+    note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
 
 def init_db():
@@ -84,4 +101,23 @@ def add_analyst_columns():
         """))
         conn.commit()
     print("Analyst columns added")
+
+def create_status_history_table():
+    """Create status_history table and indexes if they do not exist without touching prediction_log."""
+    from sqlalchemy import text
+    with engine.connect() as conn:
+        conn.execute(text("""
+            CREATE TABLE IF NOT EXISTS status_history (
+                id SERIAL PRIMARY KEY,
+                transaction_id VARCHAR(50) NOT NULL,
+                status VARCHAR(20) NOT NULL,
+                analyst_id VARCHAR(50) NOT NULL,
+                timestamp TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                note TEXT
+            );
+            CREATE INDEX IF NOT EXISTS ix_status_history_transaction_id ON status_history (transaction_id);
+            CREATE INDEX IF NOT EXISTS ix_status_history_timestamp ON status_history (timestamp);
+        """))
+        conn.commit()
+    print("status_history table and indexes created")
 

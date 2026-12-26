@@ -36,6 +36,10 @@ threshold = joblib.load('../models/threshold.pkl')      # from Week 2 tuning
 uid_stats = joblib.load('../models/uid_stats.pkl')      # from build_uid_stats(df_train)
 df_train  = joblib.load('../models/df_train_sample.pkl')  # small sample for freq encoding lookups
 cat_id_freq_maps = joblib.load('../models/cat_id_freq_maps.pkl')
+amount_card_stats = joblib.load('../models/amount_card_stats.pkl')
+email_freq_stats = joblib.load('../models/email_freq_stats.pkl')
+card_freq_stats = joblib.load('../models/card_freq_stats.pkl')
+# keep df_train for the SHAP background sample only — that use is fine as-is
 _bg_sample = (
     df_train.sample(100, random_state=42)[feat_cols]
     .fillna(-999)
@@ -77,9 +81,10 @@ def preprocess_transaction(txn: dict) -> np.ndarray:
     df = add_device_features(df)
 
     # Train-reference transforms — use df_train for frequency lookups
-    df = add_amount_features(df, df_train=df_train)
-    df = add_email_features(df, df_train=df_train)
-    df = add_card_features(df, df_train=df_train)
+    df = add_amount_features(df, card1_amt_mean=amount_card_stats['card1_amt_mean'], global_median=amount_card_stats['global_amt_median'])
+    df = add_email_features(df, p_email_freq=email_freq_stats['p_email_freq'])
+    df = add_card_features(df, card_freq_stats=card_freq_stats)
+
 
     # UID features — use pre-computed lookup maps, not the raw training df
     # apply_uid_features maps card1/card2/addr1 combos to their training stats
@@ -182,6 +187,7 @@ def predict_and_explain(
 
     # 1. Preprocess
     X = preprocess_transaction(txn)
+    
 
     # 2. Fraud probability
     fraud_prob = float(model.predict_proba(X)[0, 1])
