@@ -24,6 +24,19 @@ from typing import Dict, List, Optional
 # ---------------------------------------------------------------------------
 
 
+# FATF Recommendation 10 (text updated October 2025) covers both points below.
+# Recommendation 20 is deliberately not cited: it is the duty to report a suspicion,
+# and a model score is not a suspicion.
+_FATF_MONITORING = (
+    "Context: scrutinising transactions against what is known about the customer "
+    "is part of customer due diligence under FATF Recommendation 10."
+)
+_FATF_IDENTITY = (
+    "Context: identifying customers and verifying their identity is part of "
+    "customer due diligence under FATF Recommendation 10."
+)
+
+
 # ---------------------------------------------------------------------------
 # NARRATIVE_MAP — exact feature matches
 # ---------------------------------------------------------------------------
@@ -38,11 +51,7 @@ NARRATIVE_MAP: Dict[str, Dict[str, str]] = {
         'text': (
             "The time of the transaction influenced the score."
         ),
-        'fatf_ref': (
-            "Supports transaction-monitoring assessments that may contribute "
-            "to transaction-monitoring and risk-assessment activities associated with "
-            "FATF Recommendation 20"
-        ),
+        'fatf_ref': _FATF_MONITORING,
         'uk_ref': (
             "Relevant to ongoing monitoring under MLR 2017 Regulation 28(11) "
             "and FCA SYSC 6.3."
@@ -54,10 +63,7 @@ NARRATIVE_MAP: Dict[str, Dict[str, str]] = {
         'text': (
             "The day of the transaction influenced the score."
         ),
-        'fatf_ref': (
-            "Contextual indicator that may support transaction-monitoring "
-            "assessments associated with FATF Recommendation 20."
-        ),
+        'fatf_ref': _FATF_MONITORING,
         'uk_ref': (
             "Supports ongoing monitoring obligations under MLR 2017 "
             "Regulation 28(11)."
@@ -75,12 +81,7 @@ NARRATIVE_MAP: Dict[str, Dict[str, str]] = {
             "The amount compared with this card's average influenced the "
             "score."
 ),
-        'fatf_ref': (
-            "Aligns with transaction monitoring expectations supporting FATF "
-            "Recommendation 20 transaction-monitoring considerations. Significant deviation "
-            "from established customer transaction patterns is a core typology "
-            "indicator in FATF guidance."
-        ),
+        'fatf_ref': _FATF_MONITORING,
         'uk_ref': (
             "Relevant to ongoing monitoring and analyst-review considerations under "
             "POCA 2002 and MLR 2017 Regulation 28, and FCA SYSC 6.3."
@@ -92,11 +93,7 @@ NARRATIVE_MAP: Dict[str, Dict[str, str]] = {
         'text': (
             "The transaction amount influenced the score."
 ),
-        'fatf_ref': (
-            "Supports risk assessments relevant to FATF Recommendation 20 "
-            "transaction-monitoring considerations. Transactions materially inconsistent with "
-            "known customer behaviour are a core typology indicator in FATF guidance."
-        ),
+        'fatf_ref': _FATF_MONITORING,
         'uk_ref': (
             "Relevant to ongoing monitoring and financial-crime risk management "
             "under POCA 2002 and MLR 2017 Regulation 28."
@@ -109,12 +106,7 @@ NARRATIVE_MAP: Dict[str, Dict[str, str]] = {
         'text': (
             "The average past amount for this card influenced the score."
         ),
-        'fatf_ref': (
-            "Aligns with transaction monitoring expectations supporting FATF "
-            "Recommendation 20 transaction-monitoring considerations. Deviation from "
-            "established customer transaction patterns is a core typology "
-            "indicator in FATF guidance."
-        ),
+        'fatf_ref': _FATF_MONITORING,
         'uk_ref': (
             "Relevant to ongoing monitoring and analyst-review considerations under "
             "POCA 2002 and MLR 2017 Regulation 28, and FCA SYSC 6.3."
@@ -127,12 +119,7 @@ NARRATIVE_MAP: Dict[str, Dict[str, str]] = {
             "The amount compared with this card's average influenced the "
             "score."
 ),
-        'fatf_ref': (
-            "Aligns with transaction monitoring expectations supporting FATF "
-            "Recommendation 20 transaction-monitoring considerations. Deviation from "
-            "established customer transaction patterns is a core typology "
-            "indicator in FATF guidance."
-        ),
+        'fatf_ref': _FATF_MONITORING,
         'uk_ref': (
             "Relevant to ongoing monitoring and analyst-review considerations under "
             "POCA 2002 and MLR 2017 Regulation 28, and FCA SYSC 6.3."
@@ -149,12 +136,7 @@ NARRATIVE_MAP: Dict[str, Dict[str, str]] = {
             "The average past amount for this card and address influenced "
             "the score."
         ),
-        'fatf_ref': (
-            "Supports transaction-monitoring assessments that may contribute "
-            "to transaction-monitoring and risk-assessment activities associated "
-            "with FATF Recommendation 20. Deviation from expected customer transaction "
-            "value patterns is a recognised anomaly indicator in transaction monitoring."
-        ),
+        'fatf_ref': _FATF_MONITORING,
         'uk_ref': (
             "Relevant to ongoing monitoring obligations under MLR 2017 "
             "Regulation 28 and FCA SYSC 6.3."
@@ -167,11 +149,7 @@ NARRATIVE_MAP: Dict[str, Dict[str, str]] = {
             "How much past amounts vary for this card and address influenced "
             "the score."
         ),
-        'fatf_ref': (
-            "Supports transaction-monitoring assessments that may contribute "
-            "to transaction-monitoring and risk-assessment activities associated with "
-            "FATF Recommendation 20"
-        ),
+        'fatf_ref': _FATF_MONITORING,
         'uk_ref': (
             "Relevant to ongoing monitoring obligations under MLR 2017 "
             "Regulation 28."
@@ -184,12 +162,7 @@ NARRATIVE_MAP: Dict[str, Dict[str, str]] = {
             "The amount compared with past amounts for this card and address "
             "influenced the score."
         ),
-        'fatf_ref': (
-            "Aligns with transaction monitoring expectations supporting FATF "
-            "Recommendation 20 transaction-monitoring considerations. Statistical outliers "
-            "in customer transaction amounts are a core anomaly-detection "
-            "indicator."
-        ),
+        'fatf_ref': _FATF_MONITORING,
         'uk_ref': (
             "Relevant to ongoing monitoring and analyst-review considerations under "
             "POCA 2002 and MLR 2017 Regulation 28, and FCA SYSC 6.3."
@@ -206,12 +179,7 @@ NARRATIVE_MAP: Dict[str, Dict[str, str]] = {
             "The number of past transactions on record for this card and "
             "address influenced the score."
         ),
-        'fatf_ref': (
-            "Contributes to monitoring considerations associated with FATF "
-            "R.10 (Customer Due Diligence). Identity-linkage patterns are "
-            "recognised typology indicators associated with synthetic identity "
-            "fraud and account takeover in FATF guidance."
-        ),
+        'fatf_ref': _FATF_MONITORING,
        
         'uk_ref': (
             "Relevant to CDD and EDD obligations under MLR 2017 Regulations "
@@ -249,11 +217,7 @@ NARRATIVE_MAP: Dict[str, Dict[str, str]] = {
             "The comparison of purchaser and recipient email domains "
             "influenced the score."
         ),
-        'fatf_ref': (
-            "Contributes to identity-verification and customer due diligence "
-            "considerations associated with FATF R.10. Identity inconsistencies "
-            "may warrant additional verification depending on transaction context."
-        ),
+        'fatf_ref': _FATF_IDENTITY,
         'uk_ref': (
             "Informs CDD and EDD obligations under MLR 2017 Regulations 28 "
             "and 33, and FCA SYSC 6.3."
@@ -265,11 +229,7 @@ NARRATIVE_MAP: Dict[str, Dict[str, str]] = {
         'text': (
             "The purchaser's email provider influenced the score."
         ),
-        'fatf_ref': (
-            "Provides contextual information that may contribute to customer "
-            "identity-assurance and due-diligence assessments associated with "
-            "FATF R.10."
-        ),
+        'fatf_ref': _FATF_IDENTITY,
         'uk_ref': (
             "Relevant to CDD requirements under MLR 2017 Regulation 28 "
             "and FCA SYSC 6.3."
@@ -282,10 +242,7 @@ NARRATIVE_MAP: Dict[str, Dict[str, str]] = {
             "How common the purchaser's email domain is influenced the "
             "score."
         ),
-        'fatf_ref': (
-            "Provides contextual information that may contribute to identity-"
-            "verification and due-diligence assessments associated with FATF R.10."
-        ),
+        'fatf_ref': _FATF_IDENTITY,
         'uk_ref': (
             "Relevant to CDD obligations under MLR 2017 Regulation 28."
         ),
@@ -303,11 +260,7 @@ NARRATIVE_MAP: Dict[str, Dict[str, str]] = {
         'text': (
             "How common a masked card attribute is influenced the score."
         ),
-        'fatf_ref': (
-            "Provides contextual support for risk assessments within a FATF "
-            "R.20 transaction monitoring framework when combined with other "
-            "indicators."
-        ),
+        'fatf_ref': _FATF_MONITORING,
         'uk_ref': (
             "Relevant to ongoing transaction monitoring under MLR 2017 "
             "Regulation 28."
@@ -319,11 +272,7 @@ NARRATIVE_MAP: Dict[str, Dict[str, str]] = {
         'text': (
             "How common a masked card attribute is influenced the score."
 ),
-        'fatf_ref': (
-            "Provides contextual support for risk assessments within a FATF "
-            "R.20 transaction monitoring framework when combined with other "
-            "indicators."
-        ),
+        'fatf_ref': _FATF_MONITORING,
         'uk_ref': (
             "Relevant to ongoing transaction monitoring under MLR 2017 "
             "Regulation 28."
@@ -335,11 +284,7 @@ NARRATIVE_MAP: Dict[str, Dict[str, str]] = {
         'text': (
             "How common the card network is influenced the score."
         ),
-        'fatf_ref': (
-            "Provides contextual support for risk assessments within a FATF "
-            "R.20 transaction monitoring framework when combined with other "
-            "indicators."
-        ),
+        'fatf_ref': _FATF_MONITORING,
         'uk_ref': (
             "Relevant to ongoing transaction monitoring under MLR 2017 "
             "Regulation 28."
@@ -351,11 +296,7 @@ NARRATIVE_MAP: Dict[str, Dict[str, str]] = {
         'text': (
             "How common a masked card attribute is influenced the score."
         ),
-        'fatf_ref': (
-            "Provides contextual support for risk assessments within a FATF "
-            "R.20 transaction monitoring framework when combined with other "
-            "indicators."
-        ),
+        'fatf_ref': _FATF_MONITORING,
         'uk_ref': (
             "Relevant to ongoing transaction monitoring under MLR 2017 "
             "Regulation 28."
@@ -383,8 +324,6 @@ NARRATIVE_MAP: Dict[str, Dict[str, str]] = {
     # Product category dummies (prod_C/H/R/S/W)
     # IEEE-CIS ProductCD column one-hot encoded.
     # Exact product definitions are Vesta-proprietary.
-    # Framed as product-category risk signal — consistent with R.20 typology
-    # guidance on product-specific fraud patterns.
     # -----------------------------------------------------------------------
 
     'prod_C': {
@@ -393,11 +332,7 @@ NARRATIVE_MAP: Dict[str, Dict[str, str]] = {
             "Whether the transaction is in product category C influenced the "
             "score."
         ),
-        'fatf_ref': (
-            "Contributes to risk stratification supporting FATF R.20 "
-            "transaction monitoring. Product-category-specific fraud "
-            "patterns are a recognised typology dimension."
-        ),
+        'fatf_ref': _FATF_MONITORING,
         'uk_ref': (
             "Relevant to ongoing monitoring under MLR 2017 Regulation 28 "
             "and FCA SYSC 6.3."
@@ -410,10 +345,7 @@ NARRATIVE_MAP: Dict[str, Dict[str, str]] = {
             "Whether the transaction is in product category H influenced the "
             "score."
         ),
-        'fatf_ref': (
-            "Contributes to risk stratification supporting FATF R.20 "
-            "transaction monitoring."
-        ),
+        'fatf_ref': _FATF_MONITORING,
         'uk_ref': (
             "Relevant to ongoing monitoring under MLR 2017 Regulation 28."
         ),
@@ -425,10 +357,7 @@ NARRATIVE_MAP: Dict[str, Dict[str, str]] = {
             "Whether the transaction is in product category R influenced the "
             "score."
         ),
-        'fatf_ref': (
-            "Contributes to risk stratification supporting FATF R.20 "
-            "transaction monitoring."
-        ),
+        'fatf_ref': _FATF_MONITORING,
         'uk_ref': (
             "Relevant to ongoing monitoring under MLR 2017 Regulation 28."
         ),
@@ -440,10 +369,7 @@ NARRATIVE_MAP: Dict[str, Dict[str, str]] = {
             "Whether the transaction is in product category S influenced the "
             "score."
         ),
-        'fatf_ref': (
-            "Contributes to risk stratification supporting FATF R.20 "
-            "transaction monitoring."
-        ),
+        'fatf_ref': _FATF_MONITORING,
         'uk_ref': (
             "Relevant to ongoing monitoring under MLR 2017 Regulation 28."
         ),
@@ -455,10 +381,7 @@ NARRATIVE_MAP: Dict[str, Dict[str, str]] = {
             "Whether the transaction is in product category W influenced the "
             "score."
         ),
-        'fatf_ref': (
-            "Contributes to risk stratification supporting FATF R.20 "
-            "transaction monitoring."
-        ),
+        'fatf_ref': _FATF_MONITORING,
         'uk_ref': (
             "Relevant to ongoing monitoring under MLR 2017 Regulation 28."
         ),
@@ -546,12 +469,7 @@ FAMILY_MAP: Dict[str, Dict[str, str]] = {
             "are associated with it, influenced the score. Their exact "
             "meaning is masked by the data provider."
         ),
-        'fatf_ref': (
-            "Contributes to monitoring considerations associated with FATF "
-            "R.10 (Customer Due Diligence). Patterns involving linked "
-            "identities or addresses are recognised as identity-association "
-            "typology indicators in FATF guidance."
-        ),
+        'fatf_ref': _FATF_MONITORING,
         'uk_ref': (
             "Relevant to CDD and ongoing monitoring obligations under "
             "MLR 2017 Regulation 28."
@@ -567,13 +485,7 @@ FAMILY_MAP: Dict[str, Dict[str, str]] = {
             "previous transaction, influenced the score. Their exact meaning "
             "is masked by the data provider."
         ),
-        'fatf_ref': (
-            "Supports transaction-monitoring assessments that may contribute "
-            "to transaction-monitoring and risk-assessment activities associated "
-            "with FATF Recommendation 20. Deviations from established "
-            "behavioural recency patterns are a recognised anomaly-detection "
-            "indicator."
-        ),
+        'fatf_ref': _FATF_MONITORING,
         'uk_ref': (
             "Relevant to ongoing monitoring obligations under MLR 2017 "
             "Regulation 28(11) and FCA SYSC 6.3."
@@ -589,12 +501,7 @@ FAMILY_MAP: Dict[str, Dict[str, str]] = {
             "influenced the score. The exact checks are masked by the data "
             "provider."
         ),
-        'fatf_ref': (
-            "Contributes to monitoring considerations associated with FATF "
-            "R.10 (Customer Due Diligence). Attribute-consistency "
-            "discrepancies are cited as identity-risk indicators in FATF "
-            "typology guidance."
-        ),
+        'fatf_ref': _FATF_IDENTITY,
         'uk_ref': (
             "Relevant to CDD and EDD obligations under MLR 2017 "
             "Regulations 28 and 33."
@@ -626,11 +533,7 @@ FAMILY_MAP: Dict[str, Dict[str, str]] = {
         'text': (
             "The billing region or country influenced the score."
         ),
-        'fatf_ref': (
-            "Contributes to monitoring considerations associated with FATF "
-            "R.10 (Customer Due Diligence) in relation to address "
-            "verification, and geographic risk assessment under FATF R.1."
-        ),
+        'fatf_ref': _FATF_IDENTITY,
         'uk_ref': (
             "Relevant to CDD obligations under MLR 2017 Regulation 28 and "
             "geographic risk factors under Regulation 33."
@@ -644,11 +547,7 @@ FAMILY_MAP: Dict[str, Dict[str, str]] = {
             "A distance measure for this transaction influenced the score. "
             "Its exact meaning is masked by the data provider."
         ),
-        'fatf_ref': (
-            "Contributes to monitoring considerations associated with FATF "
-            "R.10 (Customer Due Diligence), as geographic distance between "
-            "identity attributes is a recognised mismatch indicator."
-        ),
+        'fatf_ref': _FATF_IDENTITY,
         'uk_ref': (
             "Relevant to ongoing monitoring obligations under MLR 2017 "
             "Regulation 28."
