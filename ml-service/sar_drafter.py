@@ -177,7 +177,7 @@ the specific indicators and why they are noteworthy.
 # Narrative fallback — used when Groq is unavailable, key missing, or empty response
 # ---------------------------------------------------------------------------
 
-def _build_fallback_brief(tier: str, features: list) -> str:
+def _build_fallback_brief(tier: str, features: list, action: str) -> str:
     """
     Constructs a rule-based investigation brief from SHAP narratives directly.
     Used when the Groq LLM call fails, the API key is missing, or returns an
@@ -187,23 +187,25 @@ def _build_fallback_brief(tier: str, features: list) -> str:
     Core fraud scoring and compliance escalation continue even if narrative
     generation fails."
     """
-    risk_narratives = [
+    # Features in one family share a sentence, so keep each sentence once, in rank order
+    risk_narratives = list(dict.fromkeys(
         f['narrative']
         for f in features
         if f.get('shap_value', 0) > 0
-    ]
+    ))
+    # 'MONITOR — No immediate action required. ...' -> the sentences after the dash
+    next_step = action.split(' — ', 1)[-1]
 
     if risk_narratives:
-        indicators = "; ".join(risk_narratives)[:500]
         return (
             f"This transaction has been classified as {tier}. "
-            f"Primary risk indicators include: {indicators}. "
-            "Analyst review is required to determine appropriate next steps."
+            "The main factors that raised the score were as follows. "
+            f"{' '.join(risk_narratives)} {next_step}"
         )
     return (
         f"This transaction has been classified as {tier}. "
         "No dominant risk-increasing factors were identified by the automated system. "
-        "Analyst review is required to confirm this assessment."
+        f"{next_step}"
     )
 
 
@@ -224,6 +226,7 @@ def draft_sar_narrative(shap_dict: dict) -> dict:
         narrative_source    : 'llm' | 'fallback' — lets audit log record which path ran
     """
     tier     = shap_dict.get('risk_tier', {}).get('tier', 'LOW RISK')
+    action   = shap_dict.get('risk_tier', {}).get('action', '')
     features = shap_dict.get('top_features', [])
 
     LLM_MODEL = 'openai/gpt-oss-120b'
@@ -281,7 +284,7 @@ def draft_sar_narrative(shap_dict: dict) -> dict:
         # Missing API key, Groq outage, rate limit, empty response — all fall
         # back to the rule-based brief instead of raising.
         logger.warning(f"[sar_drafter] LLM call failed: {e}. Using fallback brief.", exc_info=True)
-        investigation_brief = _build_fallback_brief(tier, features)
+        investigation_brief = _build_fallback_brief(tier, features, action)
         narrative_source = 'fallback'
         LLM_MODEL = 'none'
 
