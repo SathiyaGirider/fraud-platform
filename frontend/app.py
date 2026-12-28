@@ -568,8 +568,8 @@ st.html("<style>[class*='st-key-card_']{background:#121a2c} "
 with st.container(horizontal=True, vertical_alignment="center", horizontal_alignment="distribute"):
     st.title("Fraud Intelligence Platform", icon=":material/shield:", width="content")
     st.link_button("Code on GitHub", REPO_URL)
-st.write("Score a made-up card transaction, see **why** it looks risky, and decide what to do under UK "
-         "anti-money-laundering rules.")
+st.write("Score a made-up card transaction for fraud, see **why** it looks risky, and decide what to do next. "
+         "Handling money gained from fraud can be money laundering, so UK anti-money-laundering rules can apply too.")
 
 if not (API_URL and API_KEY):
     st.error("This site isn't set up yet: API_URL and API_KEY are missing.")
