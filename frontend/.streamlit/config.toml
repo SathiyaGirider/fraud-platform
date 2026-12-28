@@ -1,0 +1,17 @@
+# Midnight navy, IBM Plex Sans. Blue is for actions; green to red is only for risk levels.
+[theme]
+base = "dark"
+primaryColor = "#2563eb"
+backgroundColor = "#0b1120"
+secondaryBackgroundColor = "#1a2338"
+textColor = "#f1f5f9"
+linkColor = "#7db4ff"
+borderColor = "#2b3850"
+showWidgetBorder = true
+baseRadius = "10px"
+font = "'IBM Plex Sans':https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap"
+headingFontSizes = ["2.1rem", "1.5rem", "1.25rem", "1.1rem", "1rem", "0.9rem"]
+headingFontWeights = [700, 600, 600, 600, 600, 600]
+
+[browser]
+gatherUsageStats = false

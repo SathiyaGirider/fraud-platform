@@ -71,3 +71,6 @@ desktop.ini
 
 #extra proj file
 ml-service/notebooks/06_proj.ipynb
+
+# Streamlit secrets (API key)
+**/.streamlit/secrets.toml
