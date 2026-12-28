@@ -386,25 +386,3 @@ def get_predictions(
         }
     finally:
         db.close()
-
-# Old code under
-# @app.get("/predictions")
-# def get_predictions(limit:int=20):
-#     db=SessionLocal()
-#     rows=(db.query(PredictionLog).order_by(PredictionLog.timestamp.desc()).limit(limit).all())
-#     db.close()
-
-#     return [
-#         {
-#             "id":r.id,
-#             "transaction_id":r.transaction_id,
-#             "timestamp":r.timestamp.isoformat(),
-#             "is_fraud":r.is_fraud,
-#             "fraud_score":r.fraud_score,
-#             "risk_tier":r.risk_tier,
-#             "model_version":r.model_version,
-#             "top_shap":json.loads(r.shap_json)if r.shap_json else [],
-#             "narrative":json.loads(r.narrative) if r.narrative else None,
-#         }
-#         for r in rows
-#     ]
