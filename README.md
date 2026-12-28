@@ -193,6 +193,9 @@ fraud-platform/
 ├── .env.example
 ├── docker-compose.yml
 ├── models/                      # model and lookup files (Git LFS)
+├── frontend/                    # public demo site (Streamlit)
+│   ├── app.py
+│   └── samples.json             # invented sample transactions
 └── ml-service/
     ├── main.py                  # API endpoints
     ├── pipeline.py              # transaction -> score -> explanation
@@ -245,10 +248,36 @@ Then open `http://localhost:9999/docs`.
 
 Tables are created on first start. A database created by an older version also needs `python run_migration_audit_columns.py` (run from `ml-service`).
 
+## Demo Site
+
+A small Streamlit site where anyone can score an invented transaction, see why it got that score, and record a decision. It calls the API from the server, so the API key never reaches the visitor's browser.
+
+An **Audit trail** tab searches the saved records by transaction ID or decision, and shows each one's full history: the score, the reasons and brief saved with it, and every decision in order.
+
+Create `frontend/.streamlit/secrets.toml` (ignored by Git) with the address and key of a running API:
+
+```toml
+API_URL = "http://localhost:9999"
+API_KEY = "your-api-key"
+```
+
+Then:
+
+```bash
+cd frontend
+pip install -r requirements.txt
+streamlit run app.py
+```
+
+## Deployment
+
+The API runs as a Docker image on Azure Container Apps, with the image stored in Azure Container Registry and the database on Neon. It scales to zero when idle, so the first request after a break is slower.
+
 ## Future Improvements
 
-- Cloud deployment with a public health-check URL
-- Analyst dashboard (case queue, narrative view, risk-tier filtering)
+- Case queue for analysts, with risk-tier filtering
+- Individual analyst accounts instead of one shared API key
+- Automated tests on every push
 
 ## Lessons Learned
 
