@@ -30,10 +30,11 @@ to determine whether a disclosure to the UK Financial Intelligence Unit (UKFIU) 
 within the National Crime Agency (NCA) is required.
 
 Under the Proceeds of Crime Act 2002 (POCA 2002), Section 330, individuals \
-working in the regulated sector who know or suspect that another person is \
-engaged in money laundering are required to make a disclosure to their \
-nominated officer as soon as is practicable. Failure to disclose where \
-suspicion has been formed may constitute a criminal offence under POCA 2002.
+working in the regulated sector who know or suspect, or have reasonable \
+grounds for knowing or suspecting, that another person is engaged in money \
+laundering are required to make a disclosure to their nominated officer as \
+soon as is practicable. Failure to make a required disclosure may constitute \
+a criminal offence under POCA 2002.
 
 IMPORTANT: This automated system does not confirm that money laundering has \
 occurred and does not constitute a legal determination. It serves as an \
@@ -53,9 +54,10 @@ ANALYST REVIEW REQUIRED:
 This transaction has been flagged at ELEVATED RISK tier by the automated \
 detection system. An analyst should review this case in full before a \
 determination is made regarding escalation. If, following review, suspicion \
-of money laundering is formed and cannot be adequately resolved, the case \
-should be escalated to the nominated officer in accordance with the firm's \
-AML procedures and POCA 2002 Section 330 obligations.
+of money laundering is formed, or there are reasonable grounds for it, and it \
+cannot be adequately resolved, the case should be escalated to the \
+nominated officer in accordance with the firm's AML procedures and POCA 2002 \
+Section 330 obligations.
 
 IMPORTANT: This automated system does not confirm that money laundering has \
 occurred and does not constitute a legal determination. It serves as an \
