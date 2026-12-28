@@ -9,7 +9,9 @@ load_dotenv()
 DATABASE_URL=os.environ.get('DATABASE_URL')
 if not DATABASE_URL:
     raise RuntimeError("DATABASE_URL is not set. Add it to .env or to the service's environment variables.")
-engine=create_engine(DATABASE_URL)
+# Neon closes idle connections. pool_pre_ping tests a connection before reusing it and
+# reconnects if it is dead, so the first request after a quiet spell does not fail.
+engine=create_engine(DATABASE_URL,pool_pre_ping=True)
 SessionLocal=sessionmaker(bind=engine)
 
 class Base(DeclarativeBase):
